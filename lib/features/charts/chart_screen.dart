@@ -1,0 +1,106 @@
+import 'package:fl_chart/fl_chart.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/charge_dao.dart';
+import '../../core/providers.dart';
+
+class ChartScreen extends ConsumerStatefulWidget {
+  const ChartScreen({super.key});
+
+  @override
+  ConsumerState<ChartScreen> createState() => _ChartScreenState();
+}
+
+class _ChartScreenState extends ConsumerState<ChartScreen> {
+  ChartPeriod _period = ChartPeriod.month;
+
+  @override
+  Widget build(BuildContext context) {
+    final dataAsync = ref.watch(chartDataProvider(_period));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Charts'),
+        actions: [
+          SegmentedButton<ChartPeriod>(
+            segments: const [
+              ButtonSegment(value: ChartPeriod.week, label: Text('Week')),
+              ButtonSegment(value: ChartPeriod.month, label: Text('Month')),
+            ],
+            selected: {_period},
+            onSelectionChanged: (s) => setState(() => _period = s.first),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
+      body: dataAsync.when(
+        data: (points) => points.isEmpty
+            ? const Center(child: Text('No data yet.'))
+            : Padding(
+                padding: const EdgeInsets.all(16),
+                child: _buildChart(points),
+              ),
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('Error: $e')),
+      ),
+    );
+  }
+
+  Widget _buildChart(List<ChartPoint> points) {
+    final maxY = points.map((p) => p.totalKwh).reduce((a, b) => a > b ? a : b);
+
+    return BarChart(
+      BarChartData(
+        maxY: maxY * 1.2,
+        barGroups: points.indexed
+            .map((entry) => BarChartGroupData(
+                  x: entry.$1,
+                  barRods: [
+                    BarChartRodData(
+                      toY: entry.$2.totalKwh,
+                      color: Theme.of(context).colorScheme.primary,
+                      width: 16,
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                  ],
+                ))
+            .toList(),
+        titlesData: FlTitlesData(
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              getTitlesWidget: (value, meta) {
+                final i = value.toInt();
+                if (i < 0 || i >= points.length) return const SizedBox.shrink();
+                final label = points[i].label;
+                return Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(label,
+                      style: const TextStyle(fontSize: 10),
+                      overflow: TextOverflow.ellipsis),
+                );
+              },
+              reservedSize: 32,
+            ),
+          ),
+          leftTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              getTitlesWidget: (value, meta) => Text(
+                '${value.toInt()} kWh',
+                style: const TextStyle(fontSize: 10),
+              ),
+              reservedSize: 56,
+            ),
+          ),
+          topTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles:
+              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+        ),
+        borderData: FlBorderData(show: false),
+        gridData: const FlGridData(show: true),
+      ),
+    );
+  }
+}
