@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
-import 'features/history/history_screen.dart';
-import 'features/active_charge/active_charge_screen.dart';
+import 'features/history/home_screen.dart';
 import 'features/charts/chart_screen.dart';
 import 'settings/settings_screen.dart';
 
@@ -17,8 +16,7 @@ class ChargeTrackerApp extends StatelessWidget {
       ),
       initialRoute: '/',
       routes: {
-        '/': (_) => const HistoryScreen(),
-        '/track': (_) => const TrackChargeScreen(),
+        '/': (_) => const HomeScreen(),
         '/charts': (_) => const ChartScreen(),
         '/settings': (_) => const SettingsScreen(),
       },

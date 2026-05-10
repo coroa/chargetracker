@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'database/database.dart';
 import 'database/charge_dao.dart';
 import 'services/sems_client.dart';
+import 'models/charge_snapshot.dart';
 import 'services/chargepoint_service.dart';
 import 'services/notification_service.dart';
 import 'services/polling_service.dart';
@@ -38,7 +39,7 @@ final chargepointServiceProvider = Provider<ChargepointService>((ref) {
 });
 
 final notificationServiceProvider = Provider<NotificationService>((ref) {
-  return NotificationService();
+  throw UnimplementedError('Override in ProviderScope');
 });
 
 final pollingServiceProvider = Provider<PollingService>((ref) {
@@ -46,8 +47,6 @@ final pollingServiceProvider = Provider<PollingService>((ref) {
   final intervalSecs = prefs.getInt('polling_interval_seconds') ?? 30;
   final service = PollingService(
     chargepoint: ref.watch(chargepointServiceProvider),
-    dao: ref.watch(chargeDaoProvider),
-    notifications: ref.watch(notificationServiceProvider),
     interval: Duration(seconds: intervalSecs.clamp(15, 3600)),
   );
   ref.onDispose(service.dispose);
@@ -80,13 +79,12 @@ final chartDataProvider =
   return dao.getChartData(period);
 });
 
-// Live SOC for history screen header (refreshed every 60s)
-final liveSocProvider = StreamProvider<double>((ref) async* {
+// Live station flow for home screen header (refreshed every 60s)
+final liveFlowProvider = StreamProvider<StationFlow>((ref) async* {
   final chargepoint = ref.watch(chargepointServiceProvider);
   while (true) {
     try {
-      final flow = await chargepoint.fetchStationFlow();
-      yield flow.soc;
+      yield await chargepoint.fetchStationFlow();
     } catch (_) {
       // silently ignore, will retry next cycle
     }

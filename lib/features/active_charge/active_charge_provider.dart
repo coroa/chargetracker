@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/database/database.dart';
+import '../../core/models/charge_log_entry.dart';
 import '../../core/providers.dart';
 import '../../core/services/polling_service.dart';
 
-enum ActiveChargeStatus { idle, starting, active, stopping, done, error }
+enum ActiveChargeStatus { idle, starting, active, stopping, error }
 
 class ActiveChargeState {
   const ActiveChargeState({
@@ -34,8 +38,13 @@ class ActiveChargeState {
 }
 
 class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
+  StreamSubscription<ActiveSessionState>? _subscription;
+
   @override
-  ActiveChargeState build() => const ActiveChargeState();
+  ActiveChargeState build() {
+    ref.onDispose(() => _subscription?.cancel());
+    return const ActiveChargeState();
+  }
 
   Future<void> startTracking({Duration? unplugTimer}) async {
     state = state.copyWith(status: ActiveChargeStatus.starting);
@@ -46,12 +55,12 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
     try {
       final initial = await polling.start();
 
+      final timerEnd =
+          unplugTimer != null ? DateTime.now().add(unplugTimer) : null;
+
       if (unplugTimer != null) {
         await notifications.scheduleUnplugTimer(unplugTimer);
       }
-
-      final timerEnd =
-          unplugTimer != null ? DateTime.now().add(unplugTimer) : null;
 
       state = ActiveChargeState(
         status: ActiveChargeStatus.active,
@@ -59,20 +68,66 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
         unplugTimer: timerEnd,
       );
 
-      polling.stateStream.listen((s) {
-        if (s.snapshot.status != 2) {
-          state = state.copyWith(
-              status: ActiveChargeStatus.done, clearTimer: true);
-        } else {
+      _subscription = polling.stateStream.listen(
+        (s) {
           state = state.copyWith(session: s);
-        }
-      });
+          notifications.updateForegroundNotification(
+            energyKwh: s.snapshot.energyKwh,
+            durationMinutes: s.snapshot.durationMinutes,
+            powerKw: s.snapshot.powerKw,
+            batterySoc: s.batterySoc,
+            unplugAt: state.unplugTimer,
+          );
+        },
+        onDone: () => _onSessionEnded(polling),
+      );
     } catch (e) {
       state = ActiveChargeState(
         status: ActiveChargeStatus.error,
         errorMessage: e.toString(),
       );
     }
+  }
+
+  Future<void> _onSessionEnded(PollingService polling) async {
+    final end = polling.sessionEndData;
+    final notifications = ref.read(notificationServiceProvider);
+    final dao = ref.read(chargeDaoProvider);
+    final chargepoint = ref.read(chargepointServiceProvider);
+
+    await notifications.cancelUnplugTimer();
+    await notifications.cancelForegroundNotification();
+
+    if (end != null) {
+      ChargeLogEntry? log;
+      try {
+        log = await chargepoint.fetchLatestChargeLog();
+      } catch (_) {}
+
+      final now = DateTime.now();
+      await dao.insertCharge(ChargesCompanion.insert(
+        startTime: log?.startTime ??
+            now.subtract(Duration(minutes: end.lastSnapshot.durationMinutes)),
+        endTime: log?.endTime ?? now,
+        energyKwh: log?.energyKwh ?? end.lastSnapshot.energyKwh,
+        peakPowerKw: end.maxPowerKw,
+        durationMinutes:
+            log?.durationMinutes ?? end.lastSnapshot.durationMinutes,
+        sessionId: log?.serialNumber ?? '',
+        homeBatStartSoc: end.startSoc,
+        homeBatEndSoc: end.endSoc,
+        batteryRating: const Value('unknown'),
+        ratingAttempts: const Value(0),
+        syncedToSheets: const Value(false),
+      ));
+
+      await notifications.showSessionComplete(
+        energyKwh: log?.energyKwh ?? end.lastSnapshot.energyKwh,
+        durationMinutes: log?.durationMinutes ?? end.lastSnapshot.durationMinutes,
+      );
+    }
+
+    state = const ActiveChargeState();
   }
 
   Future<void> stopCharging() async {
@@ -93,10 +148,6 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
     final notifications = ref.read(notificationServiceProvider);
     await notifications.cancelUnplugTimer();
     state = state.copyWith(clearTimer: true);
-  }
-
-  void reset() {
-    state = const ActiveChargeState();
   }
 }
 

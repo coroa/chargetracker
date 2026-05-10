@@ -10,6 +10,7 @@ const kLoginUrl =
 const kStopUrl =
     'https://eu-gateway.semsportal.com/web/sems/sems-remote/api/ev-charger/stopCharge';
 
+
 class SemsClient {
   SemsClient({
     required FlutterSecureStorage secureStorage,
@@ -129,10 +130,8 @@ class SemsClient {
     return resp;
   }
 
-  String get _stationId =>
-      _prefs.getString('station_id') ?? '';
-  String get _chargerSn =>
-      _prefs.getString('charger_sn') ?? '';
+  String get _stationId => _prefs.getString('station_id')!;
+  String get _chargerSn => _prefs.getString('charger_sn')!;
 
   Future<Map<String, dynamic>> getLastCharge() async {
     final resp = await _get(
@@ -186,8 +185,7 @@ class SemsClient {
   }
 
   Future<void> stopCharge() async {
-    final productModel =
-        _prefs.getString('product_model') ?? 'GW22K-HCA';
+    final productModel = _prefs.getString('product_model')!;
     await _post(kStopUrl, data: {
       'sn': _chargerSn,
       'plantId': _stationId,

@@ -5,6 +5,7 @@ import 'package:workmanager/workmanager.dart';
 import 'app.dart';
 import 'core/providers.dart';
 import 'core/services/notification_service.dart';
+import 'core/config.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -20,7 +21,10 @@ void main() async {
 
   final prefs = await SharedPreferences.getInstance();
 
-  // Initialize notifications before anything else
+  prefs.getString('station_id') ?? await prefs.setString('station_id', kDefaultStationId);
+  prefs.getString('charger_sn') ?? await prefs.setString('charger_sn', kDefaultChargerSn);
+  prefs.getString('product_model') ?? await prefs.setString('product_model', kDefaultProductModel);
+
   final notifications = NotificationService();
   await notifications.init();
   await notifications.requestPermission();
@@ -37,6 +41,7 @@ void main() async {
     ProviderScope(
       overrides: [
         sharedPrefsProvider.overrideWithValue(prefs),
+        notificationServiceProvider.overrideWithValue(notifications),
       ],
       child: const ChargeTrackerApp(),
     ),

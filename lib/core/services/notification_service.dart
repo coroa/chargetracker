@@ -1,4 +1,5 @@
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
 
@@ -11,6 +12,8 @@ class NotificationService {
 
   Future<void> init() async {
     tz.initializeTimeZones();
+    final tzInfo = await FlutterTimezone.getLocalTimezone();
+    tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
     const android = AndroidInitializationSettings('@drawable/ic_notification');
     await _plugin.initialize(
       settings: const InitializationSettings(android: android),
@@ -74,14 +77,25 @@ class NotificationService {
     required int durationMinutes,
     required double powerKw,
     required double batterySoc,
+    DateTime? unplugAt,
   }) async {
     final hours = durationMinutes ~/ 60;
     final mins = durationMinutes % 60;
     final durationStr = hours > 0 ? '${hours}h ${mins}min' : '${mins}min';
+    String body =
+        '${energyKwh.toStringAsFixed(1)} kWh · $durationStr · ${powerKw.toStringAsFixed(1)} kW · 🏠🔋 ${batterySoc.toInt()}%';
+    if (unplugAt != null) {
+      final remaining = unplugAt.difference(DateTime.now());
+      if (!remaining.isNegative) {
+        final rm = remaining.inMinutes;
+        final rs = remaining.inSeconds % 60;
+        body += ' · Unplug in $rm:${rs.toString().padLeft(2, '0')}';
+      }
+    }
     await _plugin.show(
       id: _foregroundNotificationId,
       title: 'Charging in progress',
-      body: '${energyKwh.toStringAsFixed(1)} kWh · $durationStr · ${powerKw.toStringAsFixed(1)} kW · 🏠🔋 ${batterySoc.toInt()}%',
+      body: body,
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'charging_active',

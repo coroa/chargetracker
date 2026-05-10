@@ -33,12 +33,9 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     _usernameCtrl.text = await storage.read(key: 'sems_username') ?? '';
     _passwordCtrl.text = await storage.read(key: 'sems_password') ?? '';
-    _stationIdCtrl.text =
-        prefs.getString('station_id') ?? '';
-    _chargerSnCtrl.text =
-        prefs.getString('charger_sn') ?? '';
-    _productModelCtrl.text =
-        prefs.getString('product_model') ?? 'GW22K-HCA';
+    _stationIdCtrl.text = prefs.getString('station_id')!;
+    _chargerSnCtrl.text = prefs.getString('charger_sn')!;
+    _productModelCtrl.text = prefs.getString('product_model')!;
     _pollingCtrl.text =
         (prefs.getInt('polling_interval_seconds') ?? 30).toString();
     _unplugCtrl.text =

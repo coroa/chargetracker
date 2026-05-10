@@ -23,13 +23,24 @@ class ChargeSnapshot {
 }
 
 class StationFlow {
-  const StationFlow({required this.soc});
+  const StationFlow({
+    required this.soc,
+    required this.pvKw,
+    required this.loadKw,
+    required this.evKw,
+  });
 
   final double soc;
+  final double pvKw;   // pAc: PV generation
+  final double loadKw; // pConsum: total consumption
+  final double evKw;   // pEvChar: EV charger power
 
   factory StationFlow.fromJson(Map<String, dynamic> json) {
     return StationFlow(
       soc: (json['soc'] as num?)?.toDouble() ?? 0.0,
+      pvKw: (json['pAc'] as num?)?.toDouble() ?? 0.0,
+      loadKw: (json['pConsum'] as num?)?.toDouble() ?? 0.0,
+      evKw: (json['pEvChar'] as num?)?.toDouble() ?? 0.0,
     );
   }
 }
