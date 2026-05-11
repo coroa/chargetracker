@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/charge_snapshot.dart';
 import '../../core/providers.dart';
+import '../../core/widgets/backoff_countdown.dart';
 import '../active_charge/active_charge_provider.dart';
 import '../../core/services/polling_service.dart';
 import 'charge_list_tile.dart';
@@ -84,15 +85,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildFlowCard(),
-        if (state.status == ActiveChargeStatus.error && state.errorMessage != null)
+        if (state.status == ActiveChargeStatus.error)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
             child: Card(
-              color: Colors.red[50],
+              color: Colors.orange[50],
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: Text(state.errorMessage!,
-                    style: const TextStyle(color: Colors.red)),
+                child: state.backoffException != null
+                    ? BackoffCountdown(exception: state.backoffException!)
+                    : Text(state.errorMessage ?? 'Unknown error',
+                        style: const TextStyle(color: Colors.red)),
               ),
             ),
           ),
@@ -121,8 +124,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                   width: 16,
                   height: 16,
                   child: CircularProgressIndicator(strokeWidth: 2))),
-          error: (_, __) =>
-              const Text('--', style: TextStyle(color: Colors.grey)),
+          error: (e, _) => e is ReloginBackoffException
+              ? BackoffCountdown(exception: e)
+              : Text(e.toString(), style: const TextStyle(color: Colors.orange)),
         ),
       ),
     );

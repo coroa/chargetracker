@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:synchronized/synchronized.dart';
@@ -14,7 +15,6 @@ const kStopUrl =
 
 class SemsClient {
   static final _loginLock = Lock();
-  static DateTime? _lastInvalidatedAt;
   static const _reloginBackoff = Duration(minutes: 5);
 
   SemsClient({
@@ -41,14 +41,20 @@ class SemsClient {
 
   Future<void> login() => _loginLock.synchronized(_login);
 
+  static DateTime? _lastLoginAt;
+
   Future<void> _login() async {
-    if (_lastInvalidatedAt != null) {
-      final elapsed = DateTime.now().difference(_lastInvalidatedAt!);
+    // If we successfully logged in recently and are being asked to login again,
+    // something is kicking us out — back off to avoid a fight.
+    if (_lastLoginAt != null) {
+      final elapsed = DateTime.now().difference(_lastLoginAt!);
       if (elapsed < _reloginBackoff) {
         final remaining = _reloginBackoff - elapsed;
+        debugPrint('[SemsClient] _login: backoff active, last login ${elapsed.inSeconds}s ago, blocking for ${remaining.inSeconds}s more');
         throw ReloginBackoffException(remaining);
       }
     }
+    debugPrint('[SemsClient] _login: starting login request');
     final username = await _storage.read(key: 'sems_username') ?? '';
     final password = await _storage.read(key: 'sems_password') ?? '';
 
@@ -69,20 +75,37 @@ class SemsClient {
     );
 
     final data = resp.data['data'];
-    if (data == null) throw Exception('Login failed: ${resp.data}');
+    if (data == null) {
+      debugPrint('[SemsClient] _login: FAILED — ${resp.data}');
+      throw Exception('Login failed: ${resp.data}');
+    }
 
     _tokenObj = Map<String, dynamic>.from(data);
     _tokenIsReal = true;
+    _lastLoginAt = DateTime.now();
+    debugPrint('[SemsClient] _login: success, uid=${_tokenObj['uid']}');
     await _storage.write(key: 'sems_token', value: jsonEncode(_tokenObj));
   }
 
   Future<void> _ensureToken() async {
     if (_tokenIsReal) return;
+    // Don't restore a stored token if we're in the backoff window — it's the
+    // same token the server already rejected.
+    if (_lastLoginAt != null) {
+      final elapsed = DateTime.now().difference(_lastLoginAt!);
+      if (elapsed < _reloginBackoff) {
+        final remaining = _reloginBackoff - elapsed;
+        debugPrint('[SemsClient] _ensureToken: in backoff window, blocking for ${remaining.inSeconds}s');
+        throw ReloginBackoffException(remaining);
+      }
+    }
     final stored = await _storage.read(key: 'sems_token');
     if (stored != null) {
       _tokenObj = jsonDecode(stored) as Map<String, dynamic>;
       _tokenIsReal = true;
+      debugPrint('[SemsClient] _ensureToken: loaded stored token, uid=${_tokenObj['uid']}');
     } else {
+      debugPrint('[SemsClient] _ensureToken: no stored token, logging in');
       await login();
     }
   }
@@ -122,8 +145,8 @@ class SemsClient {
         queryParameters: queryParameters,
         options: Options(headers: _authHeaders()));
     if (_isAuthError(resp)) {
+      debugPrint('[SemsClient] GET $url: auth error (code=${resp.data['code']}), re-logging in');
       _tokenIsReal = false;
-      _lastInvalidatedAt = DateTime.now();
       await login();
       resp = await _dio.get(url,
           queryParameters: queryParameters,
@@ -137,8 +160,8 @@ class SemsClient {
     var resp = await _dio.post(url,
         data: data, options: Options(headers: _authHeaders()));
     if (_isAuthError(resp)) {
+      debugPrint('[SemsClient] POST $url: auth error (code=${resp.data['code']}), re-logging in');
       _tokenIsReal = false;
-      _lastInvalidatedAt = DateTime.now();
       await login();
       resp = await _dio.post(url,
           data: data, options: Options(headers: _authHeaders()));

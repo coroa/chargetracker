@@ -6,6 +6,7 @@ import '../../core/models/charge_log_entry.dart';
 import '../../core/providers.dart';
 import '../../core/services/polling_service.dart';
 import '../../core/services/sems_client.dart';
+export '../../core/services/sems_client.dart' show ReloginBackoffException;
 
 enum ActiveChargeStatus { idle, starting, active, stopping, error }
 
@@ -14,18 +15,21 @@ class ActiveChargeState {
     this.status = ActiveChargeStatus.idle,
     this.session,
     this.errorMessage,
+    this.backoffException,
     this.unplugTimer,
   });
 
   final ActiveChargeStatus status;
   final ActiveSessionState? session;
   final String? errorMessage;
+  final ReloginBackoffException? backoffException;
   final DateTime? unplugTimer;
 
   ActiveChargeState copyWith({
     ActiveChargeStatus? status,
     ActiveSessionState? session,
     String? errorMessage,
+    ReloginBackoffException? backoffException,
     DateTime? unplugTimer,
     bool clearTimer = false,
   }) {
@@ -33,6 +37,7 @@ class ActiveChargeState {
       status: status ?? this.status,
       session: session ?? this.session,
       errorMessage: errorMessage ?? this.errorMessage,
+      backoffException: backoffException ?? this.backoffException,
       unplugTimer: clearTimer ? null : (unplugTimer ?? this.unplugTimer),
     );
   }
@@ -84,7 +89,7 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
           if (e is ReloginBackoffException) {
             state = state.copyWith(
               status: ActiveChargeStatus.error,
-              errorMessage: e.toString(),
+              backoffException: e,
             );
           }
         },
