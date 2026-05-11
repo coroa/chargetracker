@@ -212,11 +212,7 @@ class _ChargeGrid extends StatelessWidget {
         Row(children: [
           Expanded(child: _FlowCell(label: '⚡ Power', value: '${s.powerKw.toStringAsFixed(1)} kW')),
           Expanded(child: _FlowCell(label: '🔌 Energy', value: '${s.energyKwh.toStringAsFixed(2)} kWh')),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
           Expanded(child: _FlowCell(label: '⏱ Duration', value: _fmtDuration(s.durationMinutes))),
-          Expanded(child: _FlowCell(label: '🔋 Battery', value: '${session.batterySoc.toInt()}%')),
         ]),
       ],
     );

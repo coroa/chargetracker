@@ -14,7 +14,7 @@ class ChargepointService {
 
   Future<StationFlow> fetchStationFlow() async {
     final data = await _client.getStationFlow();
-    return StationFlow.fromJson(data);
+return StationFlow.fromJson(data);
   }
 
   Future<ChargeLogEntry?> fetchLatestChargeLog() async {

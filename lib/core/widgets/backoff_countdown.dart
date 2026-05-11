@@ -17,14 +17,12 @@ class _BackoffCountdownState extends State<BackoffCountdown> {
   @override
   void initState() {
     super.initState();
-    _remaining = widget.exception.remaining;
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
-      setState(() {
-        _remaining = _remaining.inSeconds > 0
-            ? _remaining - const Duration(seconds: 1)
-            : Duration.zero;
-      });
-    });
+    _update();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _update());
+  }
+
+  void _update() {
+    setState(() => _remaining = widget.exception.remaining);
   }
 
   @override

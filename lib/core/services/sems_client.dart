@@ -234,8 +234,15 @@ class SemsClient {
 }
 
 class ReloginBackoffException implements Exception {
-  const ReloginBackoffException(this.remaining);
-  final Duration remaining;
+  ReloginBackoffException(Duration remaining)
+      : retryAt = DateTime.now().add(remaining);
+
+  final DateTime retryAt;
+
+  Duration get remaining {
+    final r = retryAt.difference(DateTime.now());
+    return r.isNegative ? Duration.zero : r;
+  }
 
   @override
   String toString() {

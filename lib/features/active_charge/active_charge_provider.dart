@@ -77,11 +77,15 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
       _subscription = polling.stateStream.listen(
         (s) {
           state = state.copyWith(session: s);
+          final soc = switch (ref.read(liveFlowProvider)) {
+            AsyncData(:final value) => value.soc,
+            _ => 0.0,
+          };
           notifications.updateForegroundNotification(
             energyKwh: s.snapshot.energyKwh,
             durationMinutes: s.snapshot.durationMinutes,
             powerKw: s.snapshot.powerKw,
-            batterySoc: s.batterySoc,
+            batterySoc: soc,
             unplugAt: state.unplugTimer,
           );
         },

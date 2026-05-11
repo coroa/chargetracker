@@ -31,14 +31,14 @@ class StationFlow {
   });
 
   final double soc;
-  final double pvKw;   // pAc: PV generation
+  final double pvKw; // pSystem: PV generation
   final double loadKw; // pConsum: total consumption
-  final double evKw;   // pEvChar: EV charger power
+  final double evKw; // pEvChar: EV charger power
 
   factory StationFlow.fromJson(Map<String, dynamic> json) {
     return StationFlow(
       soc: (json['soc'] as num?)?.toDouble() ?? 0.0,
-      pvKw: (json['pAc'] as num?)?.toDouble() ?? 0.0,
+      pvKw: (json['pSystem'] as num?)?.toDouble() ?? 0.0,
       loadKw: (json['pConsum'] as num?)?.toDouble() ?? 0.0,
       evKw: (json['pEvChar'] as num?)?.toDouble() ?? 0.0,
     );

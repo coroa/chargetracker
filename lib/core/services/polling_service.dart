@@ -7,13 +7,11 @@ import 'sems_client.dart';
 class ActiveSessionState {
   const ActiveSessionState({
     required this.snapshot,
-    required this.batterySoc,
     required this.maxPowerKw,
     required this.startSoc,
   });
 
   final ChargeSnapshot snapshot;
-  final double batterySoc;
   final double maxPowerKw;
   final double startSoc;
 }
@@ -79,7 +77,6 @@ class PollingService {
 
     final initial = ActiveSessionState(
       snapshot: snapshot,
-      batterySoc: flow.soc,
       maxPowerKw: _maxPowerKw,
       startSoc: _startSoc,
     );
@@ -113,7 +110,6 @@ class PollingService {
 
       _stateController?.add(ActiveSessionState(
         snapshot: snapshot,
-        batterySoc: flow.soc,
         maxPowerKw: _maxPowerKw,
         startSoc: _startSoc,
       ));
