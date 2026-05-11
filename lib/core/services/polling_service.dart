@@ -108,11 +108,12 @@ class PollingService {
         maxPowerKw: _maxPowerKw,
         startSoc: _startSoc,
       ));
-    } catch (_) {
+    } catch (e) {
       _failCount++;
       if (_failCount >= 3) {
         stop();
       }
+      _stateController?.addError(e);
     }
   }
 

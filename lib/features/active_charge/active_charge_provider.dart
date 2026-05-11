@@ -5,6 +5,7 @@ import '../../core/database/database.dart';
 import '../../core/models/charge_log_entry.dart';
 import '../../core/providers.dart';
 import '../../core/services/polling_service.dart';
+import '../../core/services/sems_client.dart';
 
 enum ActiveChargeStatus { idle, starting, active, stopping, error }
 
@@ -78,6 +79,14 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
             batterySoc: s.batterySoc,
             unplugAt: state.unplugTimer,
           );
+        },
+        onError: (e) {
+          if (e is ReloginBackoffException) {
+            state = state.copyWith(
+              status: ActiveChargeStatus.error,
+              errorMessage: e.toString(),
+            );
+          }
         },
         onDone: () => _onSessionEnded(polling),
       );

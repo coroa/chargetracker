@@ -1,0 +1,124 @@
+@startuml ChargeTracker Architecture
+
+skinparam packageStyle rectangle
+skinparam defaultFontSize 13
+skinparam ArrowColor #555
+skinparam shadowing false
+
+' ── External ──────────────────────────────────────────────────────────
+cloud "SEMS Cloud API" as SEMS {
+  [cross-login]
+  [getLastCharge]
+  [stations/flow]
+  [queryChargeLogList]
+  [stopCharge]
+}
+
+database "SQLite\n(Drift)" as DB
+
+rectangle "Android OS" as OS {
+  [AlarmManager]
+  [NotificationManager]
+  [WorkManager]
+}
+
+' ── Core Services ─────────────────────────────────────────────────────
+package "core/services" {
+
+  component SemsClient
+  note right of SemsClient
+    MD5+SHA256 auth
+    auto re-login on C0602
+    5min backoff if re-login fails:
+    throws ReloginBackoffException
+  end note
+
+  component ChargepointService
+
+  component PollingService {
+    portout stateStream
+  }
+  note right of PollingService : Timer loop\nCloses stream on\nsession end
+
+  component NotificationService
+
+  component BatteryRatingService
+  note right of BatteryRatingService
+    stub — daily WorkManager job
+    Runs in separate isolate:
+    cannot use Riverpod providers,
+    creates its own DB + service instances
+  end note
+}
+
+' ── Riverpod Providers + Notifier ─────────────────────────────────────
+package "Riverpod (core/providers + features/active_charge)" {
+
+  component semsClientProvider          #LightYellow
+  component chargepointServiceProvider  #LightYellow
+  component pollingServiceProvider      #LightYellow
+  component notificationServiceProvider #LightYellow
+  component chargeDaoProvider           #LightYellow
+  component chargeListProvider          #LightYellow
+  component chartDataProvider           #LightYellow
+  component liveFlowProvider            #LightYellow
+
+  component activeChargeProvider        #LightYellow
+
+  component ActiveChargeNotifier        #LightBlue
+  note bottom of ActiveChargeNotifier
+    Owns stateStream subscription
+    On each update:
+      updateForegroundNotification
+    On stream done (session end):
+      fetchLatestChargeLog
+      dao.insertCharge
+      showSessionComplete
+      cancelForegroundNotification
+  end note
+
+  activeChargeProvider ..> ActiveChargeNotifier : creates
+}
+
+' ── UI ────────────────────────────────────────────────────────────────
+package "UI" {
+  component HomeScreen     #LightGreen
+  component ChartScreen    #LightGreen
+  component SettingsScreen #LightGreen
+}
+
+' ── Wiring: services ──────────────────────────────────────────────────
+SemsClient        --> SEMS               : HTTPS
+ChargepointService --> SemsClient        : delegates all calls
+PollingService    --> ChargepointService : fetchSnapshot()\nfetchStationFlow()
+NotificationService --> OS               : schedule / show / cancel
+
+BatteryRatingService --> ChargepointService : fetchPowerCurve()\n(own instance)
+BatteryRatingService --> DB                 : read/write charges\n(own instance)
+
+' ── Wiring: providers create/wrap services ────────────────────────────
+semsClientProvider          ..> SemsClient          : creates
+chargepointServiceProvider  ..> ChargepointService  : creates
+pollingServiceProvider      ..> PollingService      : creates
+notificationServiceProvider ..> NotificationService : initialized in main()
+chargeDaoProvider           ..> DB                  : wraps
+
+chargeListProvider  --> chargeDaoProvider          : watchCharges()
+chartDataProvider   --> chargeDaoProvider          : getChartData()
+liveFlowProvider    --> chargepointServiceProvider : fetchStationFlow()\nevery 60s
+
+' ── Wiring: notifier reads providers ─────────────────────────────────
+ActiveChargeNotifier --> pollingServiceProvider      : read — start()/stop()
+ActiveChargeNotifier --> notificationServiceProvider : read — schedule/update/cancel
+ActiveChargeNotifier --> chargepointServiceProvider  : read — fetchLatestChargeLog()\nstopCharge()
+ActiveChargeNotifier --> chargeDaoProvider           : read — insertCharge()
+ActiveChargeNotifier --> stateStream                 : listen — state updates\n+ addError (ReloginBackoffException)
+
+' ── Wiring: UI watches providers ─────────────────────────────────────
+HomeScreen     --> activeChargeProvider   : watch
+HomeScreen     --> chargeListProvider     : watch
+HomeScreen     --> liveFlowProvider       : watch
+ChartScreen    --> chartDataProvider      : watch
+SettingsScreen --> semsClientProvider     : read (test connection)
+
+@enduml

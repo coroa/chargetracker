@@ -3,6 +3,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:synchronized/synchronized.dart';
 
 const kBaseUrl = 'https://eu-gateway.semsportal.com/web/sems/sems-plant/api';
 const kLoginUrl =
@@ -12,6 +13,10 @@ const kStopUrl =
 
 
 class SemsClient {
+  static final _loginLock = Lock();
+  static DateTime? _lastInvalidatedAt;
+  static const _reloginBackoff = Duration(minutes: 5);
+
   SemsClient({
     required FlutterSecureStorage secureStorage,
     required SharedPreferences prefs,
@@ -34,7 +39,16 @@ class SemsClient {
   };
   bool _tokenIsReal = false;
 
-  Future<void> login() async {
+  Future<void> login() => _loginLock.synchronized(_login);
+
+  Future<void> _login() async {
+    if (_lastInvalidatedAt != null) {
+      final elapsed = DateTime.now().difference(_lastInvalidatedAt!);
+      if (elapsed < _reloginBackoff) {
+        final remaining = _reloginBackoff - elapsed;
+        throw ReloginBackoffException(remaining);
+      }
+    }
     final username = await _storage.read(key: 'sems_username') ?? '';
     final password = await _storage.read(key: 'sems_password') ?? '';
 
@@ -109,6 +123,7 @@ class SemsClient {
         options: Options(headers: _authHeaders()));
     if (_isAuthError(resp)) {
       _tokenIsReal = false;
+      _lastInvalidatedAt = DateTime.now();
       await login();
       resp = await _dio.get(url,
           queryParameters: queryParameters,
@@ -123,6 +138,7 @@ class SemsClient {
         data: data, options: Options(headers: _authHeaders()));
     if (_isAuthError(resp)) {
       _tokenIsReal = false;
+      _lastInvalidatedAt = DateTime.now();
       await login();
       resp = await _dio.post(url,
           data: data, options: Options(headers: _authHeaders()));
@@ -191,5 +207,17 @@ class SemsClient {
       'plantId': _stationId,
       'productModel': productModel,
     });
+  }
+}
+
+class ReloginBackoffException implements Exception {
+  const ReloginBackoffException(this.remaining);
+  final Duration remaining;
+
+  @override
+  String toString() {
+    final m = remaining.inMinutes;
+    final s = remaining.inSeconds % 60;
+    return 'Too many auth failures — retrying in $m:${s.toString().padLeft(2, '0')}';
   }
 }
