@@ -1,0 +1,40 @@
+# ChargeTracker
+
+Android app for tracking EV charging sessions via a GoodWe SEMS inverter/charger setup. Polls the SEMS cloud API to record session energy, duration, and home battery state, and shows live PV/load/EV power flow on the home screen.
+
+## Features
+
+- **Live flow panel** — real-time PV generation, house load, home battery SOC, and EV charging power, refreshed every 60 s
+- **Active session tracking** — start/stop charging from the app; foreground notification shows live energy, power, and duration
+- **Unplug reminder** — optional timer that fires a notification when it's time to unplug
+- **Charge history** — local SQLite database of completed sessions with energy, duration, peak power, and start/end battery SOC
+- **Charts** — weekly/monthly energy charts
+- **Auth backoff** — detects SEMS session conflicts and backs off for 5 minutes rather than hammering the server
+
+## Setup
+
+1. Open **Settings** and enter your SEMS credentials (username and password), station ID, charger serial number, and product model.
+2. These are stored in the device's secure storage and shared preferences.
+3. Tap **Track Charge** on the home screen to begin a session.
+
+## Architecture
+
+See [`docs/architecture.puml`](docs/architecture.puml) for a component diagram. Key layers:
+
+| Layer | Description |
+|---|---|
+| `core/services` | `SemsClient` (HTTPS + auth), `ChargepointService` (domain façade), `PollingService` (timer loop), `NotificationService` |
+| `core/providers` | Riverpod providers wiring services to UI; `LiveFlowNotifier` for the home screen flow panel |
+| `features/active_charge` | `ActiveChargeNotifier` — owns the polling subscription, writes completed sessions to the DB |
+| `features/history` | Home screen, charge list, filter bar |
+| `features/charts` | Weekly/monthly bar charts |
+
+## Building
+
+```sh
+flutter pub get
+flutter run                  # debug on connected device
+flutter build apk --release  # release APK
+```
+
+Requires Flutter 3.x and Android SDK with a connected device or emulator.
