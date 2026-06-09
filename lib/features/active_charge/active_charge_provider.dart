@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:drift/drift.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../core/config.dart';
 import '../../core/database/database.dart';
 import '../../core/models/charge_log_entry.dart';
 import '../../core/providers.dart';
@@ -49,7 +50,68 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
   @override
   ActiveChargeState build() {
     ref.onDispose(() => _subscription?.cancel());
+
+    final prefs = ref.read(sharedPrefsProvider);
+    if (prefs.getBool(kPrefIsTracking) ?? false) {
+      final endMs = prefs.getInt(kPrefUnplugTimerEndMs);
+      final unplugTimer =
+          endMs != null ? DateTime.fromMillisecondsSinceEpoch(endMs) : null;
+      // Resume asynchronously after build returns.
+      Future.microtask(() => _resume(unplugTimer: unplugTimer));
+      return ActiveChargeState(
+        status: ActiveChargeStatus.active,
+        unplugTimer: unplugTimer,
+      );
+    }
+
     return const ActiveChargeState();
+  }
+
+  Future<void> _resume({DateTime? unplugTimer}) async {
+    final polling = ref.read(pollingServiceProvider);
+    try {
+      final initial = await polling.start();
+      state = ActiveChargeState(
+        status: ActiveChargeStatus.active,
+        session: initial,
+        unplugTimer: unplugTimer,
+      );
+      _attachSubscription(polling);
+    } catch (e) {
+      _clearPersistedState();
+      state = ActiveChargeState(
+        status: ActiveChargeStatus.error,
+        errorMessage: e.toString(),
+      );
+    }
+  }
+
+  void _attachSubscription(PollingService polling) {
+    _subscription = polling.stateStream.listen(
+      (s) {
+        state = state.copyWith(session: s);
+        final soc = switch (ref.read(liveFlowProvider)) {
+          AsyncData(:final value) => value.soc,
+          _ => 0.0,
+        };
+        ref.read(notificationServiceProvider).updateForegroundNotification(
+          energyKwh: s.snapshot.energyKwh,
+          durationMinutes: s.snapshot.durationMinutes,
+          powerKw: s.snapshot.powerKw,
+          batterySoc: soc,
+          unplugAt: state.unplugTimer,
+        );
+      },
+      onError: (e) {
+        if (e is ReloginBackoffException) {
+          state = state.copyWith(
+            status: ActiveChargeStatus.error,
+            backoffException: e,
+          );
+        }
+      },
+      onDone: () => _onSessionEnded(polling),
+    );
   }
 
   Future<void> startTracking({Duration? unplugTimer}) async {
@@ -57,6 +119,7 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
 
     final polling = ref.read(pollingServiceProvider);
     final notifications = ref.read(notificationServiceProvider);
+    final prefs = ref.read(sharedPrefsProvider);
 
     try {
       final initial = await polling.start();
@@ -68,37 +131,21 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
         await notifications.scheduleUnplugTimer(unplugTimer);
       }
 
+      await prefs.setBool(kPrefIsTracking, true);
+      if (timerEnd != null) {
+        await prefs.setInt(
+            kPrefUnplugTimerEndMs, timerEnd.millisecondsSinceEpoch);
+      } else {
+        await prefs.remove(kPrefUnplugTimerEndMs);
+      }
+
       state = ActiveChargeState(
         status: ActiveChargeStatus.active,
         session: initial,
         unplugTimer: timerEnd,
       );
 
-      _subscription = polling.stateStream.listen(
-        (s) {
-          state = state.copyWith(session: s);
-          final soc = switch (ref.read(liveFlowProvider)) {
-            AsyncData(:final value) => value.soc,
-            _ => 0.0,
-          };
-          notifications.updateForegroundNotification(
-            energyKwh: s.snapshot.energyKwh,
-            durationMinutes: s.snapshot.durationMinutes,
-            powerKw: s.snapshot.powerKw,
-            batterySoc: soc,
-            unplugAt: state.unplugTimer,
-          );
-        },
-        onError: (e) {
-          if (e is ReloginBackoffException) {
-            state = state.copyWith(
-              status: ActiveChargeStatus.error,
-              backoffException: e,
-            );
-          }
-        },
-        onDone: () => _onSessionEnded(polling),
-      );
+      _attachSubscription(polling);
     } catch (e) {
       state = ActiveChargeState(
         status: ActiveChargeStatus.error,
@@ -113,6 +160,7 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
     final dao = ref.read(chargeDaoProvider);
     final chargepoint = ref.read(chargepointServiceProvider);
 
+    _clearPersistedState();
     await notifications.cancelUnplugTimer();
     await notifications.cancelForegroundNotification();
 
@@ -164,8 +212,16 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
 
   Future<void> cancelUnplugTimer() async {
     final notifications = ref.read(notificationServiceProvider);
+    final prefs = ref.read(sharedPrefsProvider);
     await notifications.cancelUnplugTimer();
+    await prefs.remove(kPrefUnplugTimerEndMs);
     state = state.copyWith(clearTimer: true);
+  }
+
+  void _clearPersistedState() {
+    final prefs = ref.read(sharedPrefsProvider);
+    prefs.remove(kPrefIsTracking);
+    prefs.remove(kPrefUnplugTimerEndMs);
   }
 }
 
