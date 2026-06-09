@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:synchronized/synchronized.dart';
+import '../config.dart';
 
 const kBaseUrl = 'https://eu-gateway.semsportal.com/web/sems/sems-plant/api';
 const kLoginUrl =
@@ -169,8 +170,8 @@ class SemsClient {
     return resp;
   }
 
-  String get _stationId => _prefs.getString('station_id')!;
-  String get _chargerSn => _prefs.getString('charger_sn')!;
+  String get _stationId => _prefs.getString(kPrefStationId)!;
+  String get _chargerSn => _prefs.getString(kPrefChargerSn)!;
 
   Future<Map<String, dynamic>> getLastCharge() async {
     final resp = await _get(
@@ -224,7 +225,7 @@ class SemsClient {
   }
 
   Future<void> stopCharge() async {
-    final productModel = _prefs.getString('product_model')!;
+    final productModel = _prefs.getString(kPrefProductModel)!;
     await _post(kStopUrl, data: {
       'sn': _chargerSn,
       'plantId': _stationId,

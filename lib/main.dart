@@ -21,9 +21,9 @@ void main() async {
 
   final prefs = await SharedPreferences.getInstance();
 
-  prefs.getString('station_id') ?? await prefs.setString('station_id', kDefaultStationId);
-  prefs.getString('charger_sn') ?? await prefs.setString('charger_sn', kDefaultChargerSn);
-  prefs.getString('product_model') ?? await prefs.setString('product_model', kDefaultProductModel);
+  prefs.getString(kPrefStationId) ?? await prefs.setString(kPrefStationId, kDefaultStationId);
+  prefs.getString(kPrefChargerSn) ?? await prefs.setString(kPrefChargerSn, kDefaultChargerSn);
+  prefs.getString(kPrefProductModel) ?? await prefs.setString(kPrefProductModel, kDefaultProductModel);
 
   final notifications = NotificationService();
   await notifications.init();

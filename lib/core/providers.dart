@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'config.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'database/database.dart';
@@ -45,7 +46,7 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 
 final pollingServiceProvider = Provider<PollingService>((ref) {
   final prefs = ref.watch(sharedPrefsProvider);
-  final intervalSecs = prefs.getInt('polling_interval_seconds') ?? 30;
+  final intervalSecs = prefs.getInt(kPrefPollingIntervalSeconds) ?? 30;
   final service = PollingService(
     chargepoint: ref.watch(chargepointServiceProvider),
     interval: Duration(seconds: intervalSecs.clamp(15, 3600)),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../core/config.dart';
 import '../core/providers.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -33,13 +34,13 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     _usernameCtrl.text = await storage.read(key: 'sems_username') ?? '';
     _passwordCtrl.text = await storage.read(key: 'sems_password') ?? '';
-    _stationIdCtrl.text = prefs.getString('station_id')!;
-    _chargerSnCtrl.text = prefs.getString('charger_sn')!;
-    _productModelCtrl.text = prefs.getString('product_model')!;
+    _stationIdCtrl.text = prefs.getString(kPrefStationId)!;
+    _chargerSnCtrl.text = prefs.getString(kPrefChargerSn)!;
+    _productModelCtrl.text = prefs.getString(kPrefProductModel)!;
     _pollingCtrl.text =
-        (prefs.getInt('polling_interval_seconds') ?? 30).toString();
+        (prefs.getInt(kPrefPollingIntervalSeconds) ?? 30).toString();
     _unplugCtrl.text =
-        (prefs.getInt('default_unplug_minutes') ?? 90).toString();
+        (prefs.getInt(kPrefDefaultUnplugMinutes) ?? 90).toString();
 
     setState(() => _loading = false);
   }
@@ -50,16 +51,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
     await storage.write(key: 'sems_username', value: _usernameCtrl.text.trim());
     await storage.write(key: 'sems_password', value: _passwordCtrl.text);
-    await prefs.setString('station_id', _stationIdCtrl.text.trim());
-    await prefs.setString('charger_sn', _chargerSnCtrl.text.trim());
-    await prefs.setString('product_model', _productModelCtrl.text.trim());
+    await prefs.setString(kPrefStationId, _stationIdCtrl.text.trim());
+    await prefs.setString(kPrefChargerSn, _chargerSnCtrl.text.trim());
+    await prefs.setString(kPrefProductModel, _productModelCtrl.text.trim());
 
     final interval = int.tryParse(_pollingCtrl.text) ?? 30;
-    await prefs.setInt(
-        'polling_interval_seconds', interval.clamp(15, 3600));
+    await prefs.setInt(kPrefPollingIntervalSeconds, interval.clamp(15, 3600));
 
     final unplug = int.tryParse(_unplugCtrl.text) ?? 90;
-    await prefs.setInt('default_unplug_minutes', unplug);
+    await prefs.setInt(kPrefDefaultUnplugMinutes, unplug);
 
     if (mounted) {
       ScaffoldMessenger.of(context)
