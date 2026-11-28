@@ -8,7 +8,8 @@ const kPrefChargerSn = 'charger_sn';
 const kPrefProductModel = 'product_model';
 const kPrefPollingIntervalSeconds = 'polling_interval_seconds';
 const kPrefDefaultUnplugMinutes = 'default_unplug_minutes';
-const kPrefIsTracking = 'active_charge_is_tracking';
+const kPrefActiveSession = 'active_charge_session';
+const kPrefPendingCharge = 'pending_charge';
 const kPrefUnplugTimerEndMs = 'active_charge_unplug_timer_end_ms';
 
 // FlutterSecureStorage keys

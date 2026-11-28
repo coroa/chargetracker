@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config.dart';
 import '../core/providers.dart';
+import '../features/active_charge/active_charge_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
   const SettingsScreen({super.key});
@@ -120,7 +121,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
           _field('Product Model', _productModelCtrl),
           const SizedBox(height: 8),
           FilledButton(
-            onPressed: _testConnection,
+            onPressed:
+                ref.watch(activeChargeProvider).tracking ? null : _testConnection,
             child: const Text('Test Connection'),
           ),
           if (_testResult != null) ...[

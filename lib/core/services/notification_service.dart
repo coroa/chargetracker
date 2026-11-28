@@ -2,10 +2,32 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
+import '../models/charge_snapshot.dart';
 
 const kUnplugTimerNotificationId = 1;
 const kSessionCompleteNotificationId = 2;
-const _foregroundNotificationId = 3;
+const kChargingNotificationId = 3;
+const kChargingNotificationTitle = 'Charging in progress';
+
+String formatDuration(int minutes) {
+  final hours = minutes ~/ 60;
+  final mins = minutes % 60;
+  return hours > 0 ? '${hours}h ${mins}min' : '${mins}min';
+}
+
+String chargingNotificationText(ChargeSnapshot snapshot, double batterySoc,
+    {DateTime? unplugAt}) {
+  final remaining = unplugAt?.difference(DateTime.now());
+  final seconds = (remaining?.inSeconds ?? 0) % 60;
+  return [
+    '${snapshot.energyKwh.toStringAsFixed(1)} kWh',
+    formatDuration(snapshot.durationMinutes),
+    '${snapshot.powerKw.toStringAsFixed(1)} kW',
+    '🏠🔋 ${batterySoc.toInt()}%',
+    if (remaining != null && !remaining.isNegative)
+      'Unplug in ${remaining.inMinutes}:${seconds.toString().padLeft(2, '0')}',
+  ].join(' · ');
+}
 
 class NotificationService {
   final _plugin = FlutterLocalNotificationsPlugin();
@@ -54,13 +76,10 @@ class NotificationService {
     required double energyKwh,
     required int durationMinutes,
   }) async {
-    final hours = durationMinutes ~/ 60;
-    final mins = durationMinutes % 60;
-    final durationStr = hours > 0 ? '${hours}h ${mins}min' : '${mins}min';
     await _plugin.show(
       id: kSessionCompleteNotificationId,
       title: 'Charging complete',
-      body: '${energyKwh.toStringAsFixed(1)} kWh · $durationStr',
+      body: '${energyKwh.toStringAsFixed(1)} kWh · ${formatDuration(durationMinutes)}',
       notificationDetails: const NotificationDetails(
         android: AndroidNotificationDetails(
           'session_complete',
@@ -71,43 +90,4 @@ class NotificationService {
       ),
     );
   }
-
-  Future<void> updateForegroundNotification({
-    required double energyKwh,
-    required int durationMinutes,
-    required double powerKw,
-    required double batterySoc,
-    DateTime? unplugAt,
-  }) async {
-    final hours = durationMinutes ~/ 60;
-    final mins = durationMinutes % 60;
-    final durationStr = hours > 0 ? '${hours}h ${mins}min' : '${mins}min';
-    String body =
-        '${energyKwh.toStringAsFixed(1)} kWh · $durationStr · ${powerKw.toStringAsFixed(1)} kW · 🏠🔋 ${batterySoc.toInt()}%';
-    if (unplugAt != null) {
-      final remaining = unplugAt.difference(DateTime.now());
-      if (!remaining.isNegative) {
-        final rm = remaining.inMinutes;
-        final rs = remaining.inSeconds % 60;
-        body += ' · Unplug in $rm:${rs.toString().padLeft(2, '0')}';
-      }
-    }
-    await _plugin.show(
-      id: _foregroundNotificationId,
-      title: 'Charging in progress',
-      body: body,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails(
-          'charging_active',
-          'Active Charging',
-          icon: '@drawable/ic_notification',
-          importance: Importance.low,
-          ongoing: true,
-        ),
-      ),
-    );
-  }
-
-  Future<void> cancelForegroundNotification() =>
-      _plugin.cancel(id: _foregroundNotificationId);
 }

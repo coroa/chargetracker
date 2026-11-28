@@ -19,13 +19,13 @@ Android app for tracking EV charging sessions via a GoodWe SEMS inverter/charger
 
 ## Architecture
 
-See [`docs/architecture.puml`](docs/architecture.puml) for a component diagram. Key layers:
+See [`docs/architecture.md`](docs/architecture.md) for a component diagram. Key layers:
 
 | Layer | Description |
 |---|---|
-| `core/services` | `SemsClient` (HTTPS + auth), `ChargepointService` (domain façade), `PollingService` (timer loop), `NotificationService` |
-| `core/providers` | Riverpod providers wiring services to UI; `LiveFlowNotifier` for the home screen flow panel |
-| `features/active_charge` | `ActiveChargeNotifier` — owns the polling subscription, writes completed sessions to the DB |
+| `core/services` | `SemsClient` (HTTPS + auth), `ChargepointService` (domain façade), `NotificationService` |
+| `core/providers` | Riverpod providers wiring services to UI |
+| `features/active_charge` | `ChargeTaskHandler` — foreground service that polls SEMS during a charge and finalises it; `ChargeSessionTracker` — persisted session state; `ActiveChargeNotifier` — UI state fed by the service, writes completed sessions to the DB; `LiveFlowNotifier` — home screen flow panel (polls only while no charge is tracked) |
 | `features/history` | Home screen, charge list, filter bar |
 | `features/charts` | Weekly/monthly bar charts |
 

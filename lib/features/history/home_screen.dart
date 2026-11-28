@@ -3,9 +3,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/charge_snapshot.dart';
 import '../../core/providers.dart';
+import '../../core/services/notification_service.dart';
 import '../../core/widgets/backoff_countdown.dart';
 import '../active_charge/active_charge_provider.dart';
-import '../../core/services/polling_service.dart';
+import '../active_charge/charge_session.dart';
 import 'charge_list_tile.dart';
 import 'history_filter_bar.dart';
 
@@ -25,6 +26,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   Widget build(BuildContext context) {
     final chargesAsync = ref.watch(chargeListProvider(_filter));
     final activeState = ref.watch(activeChargeProvider);
+    final canStart = !activeState.tracking &&
+        activeState.status != ActiveChargeStatus.starting;
 
     return Scaffold(
       appBar: AppBar(
@@ -43,8 +46,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       body: Column(
         children: [
           _buildTopSection(activeState),
-          if (activeState.status == ActiveChargeStatus.idle ||
-              activeState.status == ActiveChargeStatus.error)
+          if (canStart)
             HistoryFilterBar(
                 onFilterChanged: (f) => setState(() => _filter = f)),
           Expanded(
@@ -68,15 +70,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
-      floatingActionButton:
-          (activeState.status == ActiveChargeStatus.idle ||
-                  activeState.status == ActiveChargeStatus.error)
-              ? FloatingActionButton.extended(
-                  onPressed: () => _showStartSheet(context),
-                  icon: const Icon(Icons.bolt),
-                  label: const Text('Track Charge'),
-                )
-              : null,
+      floatingActionButton: canStart
+          ? FloatingActionButton.extended(
+              onPressed: () => _showStartSheet(context),
+              icon: const Icon(Icons.bolt),
+              label: const Text('Track Charge'),
+            )
+          : null,
     );
   }
 
@@ -85,16 +85,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildFlowCard(),
-        if (state.status == ActiveChargeStatus.error)
+        if (state.error case final error?)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
             child: Card(
               color: Colors.orange[50],
               child: Padding(
                 padding: const EdgeInsets.all(12),
-                child: state.backoffException != null
-                    ? BackoffCountdown(exception: state.backoffException!)
-                    : Text(state.errorMessage ?? 'Unknown error',
+                child: error is ReloginBackoffException
+                    ? BackoffCountdown(exception: error)
+                    : Text(error.toString(),
                         style: const TextStyle(color: Colors.red)),
               ),
             ),
@@ -104,9 +104,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             padding: EdgeInsets.all(24),
             child: Center(child: CircularProgressIndicator()),
           ),
-        if (state.status == ActiveChargeStatus.active ||
-            state.status == ActiveChargeStatus.stopping)
-          _buildActiveSection(state),
+        if (state.tracking) _buildActiveSection(state),
       ],
     );
   }
@@ -157,19 +155,26 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             ),
           ],
           const SizedBox(height: 8),
-          FilledButton(
-            onPressed: stopping
-                ? null
-                : () => ref.read(activeChargeProvider.notifier).stopCharging(),
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            child: stopping
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white))
-                : const Text('Stop Charging'),
-          ),
+          if (state.status == ActiveChargeStatus.error)
+            FilledButton(
+              onPressed: () =>
+                  ref.read(activeChargeProvider.notifier).resumeService(),
+              child: const Text('Retry Tracking'),
+            )
+          else
+            FilledButton(
+              onPressed: stopping
+                  ? null
+                  : () => ref.read(activeChargeProvider.notifier).stopCharging(),
+              style: FilledButton.styleFrom(backgroundColor: Colors.red),
+              child: stopping
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Text('Stop Charging'),
+            ),
           const SizedBox(height: 4),
         ],
       ),
@@ -196,13 +201,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
 class _ChargeGrid extends StatelessWidget {
   const _ChargeGrid({required this.session});
-  final ActiveSessionState session;
-
-  String _fmtDuration(int minutes) {
-    final h = minutes ~/ 60;
-    final m = minutes % 60;
-    return h > 0 ? '${h}h ${m}min' : '${m}min';
-  }
+  final ActiveSession session;
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +211,7 @@ class _ChargeGrid extends StatelessWidget {
         Row(children: [
           Expanded(child: _FlowCell(label: '⚡ Power', value: '${s.powerKw.toStringAsFixed(1)} kW')),
           Expanded(child: _FlowCell(label: '🔌 Energy', value: '${s.energyKwh.toStringAsFixed(2)} kWh')),
-          Expanded(child: _FlowCell(label: '⏱ Duration', value: _fmtDuration(s.durationMinutes))),
+          Expanded(child: _FlowCell(label: '⏱ Duration', value: formatDuration(s.durationMinutes))),
         ]),
       ],
     );
