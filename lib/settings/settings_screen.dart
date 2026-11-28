@@ -32,8 +32,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final storage = ref.read(secureStorageProvider);
     final prefs = ref.read(sharedPrefsProvider);
 
-    _usernameCtrl.text = await storage.read(key: 'sems_username') ?? '';
-    _passwordCtrl.text = await storage.read(key: 'sems_password') ?? '';
+    _usernameCtrl.text = await storage.read(key: kSecureSemsUsername) ?? '';
+    _passwordCtrl.text = await storage.read(key: kSecureSemsPassword) ?? '';
     _stationIdCtrl.text = prefs.getString(kPrefStationId)!;
     _chargerSnCtrl.text = prefs.getString(kPrefChargerSn)!;
     _productModelCtrl.text = prefs.getString(kPrefProductModel)!;
@@ -49,8 +49,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final storage = ref.read(secureStorageProvider);
     final prefs = ref.read(sharedPrefsProvider);
 
-    await storage.write(key: 'sems_username', value: _usernameCtrl.text.trim());
-    await storage.write(key: 'sems_password', value: _passwordCtrl.text);
+    final username = _usernameCtrl.text.trim();
+    final password = _passwordCtrl.text;
+    final credentialsChanged =
+        username != await storage.read(key: kSecureSemsUsername) ||
+            password != await storage.read(key: kSecureSemsPassword);
+    await storage.write(key: kSecureSemsUsername, value: username);
+    await storage.write(key: kSecureSemsPassword, value: password);
+    if (credentialsChanged) await ref.read(semsClientProvider).clearToken();
     await prefs.setString(kPrefStationId, _stationIdCtrl.text.trim());
     await prefs.setString(kPrefChargerSn, _chargerSnCtrl.text.trim());
     await prefs.setString(kPrefProductModel, _productModelCtrl.text.trim());
@@ -70,6 +76,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
   Future<void> _testConnection() async {
     setState(() => _testResult = null);
     await _save();
+    await ref.read(semsClientProvider).clearToken();
     try {
       final svc = ref.read(chargepointServiceProvider);
       final snapshot = await svc.fetchSnapshot();

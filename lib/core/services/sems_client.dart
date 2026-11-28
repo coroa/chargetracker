@@ -13,24 +13,11 @@ const kLoginUrl =
 const kStopUrl =
     'https://eu-gateway.semsportal.com/web/sems/sems-remote/api/ev-charger/stopCharge';
 
-
 class SemsClient {
-  static final _loginLock = Lock();
+  static final _authLock = Lock();
   static const _reloginBackoff = Duration(minutes: 5);
-
-  SemsClient({
-    required FlutterSecureStorage secureStorage,
-    required SharedPreferences prefs,
-  })  : _storage = secureStorage,
-        _prefs = prefs,
-        _dio = Dio();
-
-  final FlutterSecureStorage _storage;
-  final SharedPreferences _prefs;
-  final Dio _dio;
-
-  // Empty token sent before login, matching the Python client behaviour
-  Map<String, dynamic> _tokenObj = {
+  static const _maxAttempts = 3;
+  static const _emptyToken = <String, dynamic>{
     'uid': '',
     'timestamp': 0,
     'token': '',
@@ -38,28 +25,54 @@ class SemsClient {
     'version': '',
     'language': 'en',
   };
-  bool _tokenIsReal = false;
 
-  Future<void> login() => _loginLock.synchronized(_login);
+  SemsClient({
+    required FlutterSecureStorage secureStorage,
+    required SharedPreferences prefs,
+    Dio? dio,
+  })  : _storage = secureStorage,
+        _prefs = prefs,
+        _dio = dio ?? Dio();
 
-  static DateTime? _lastLoginAt;
+  final FlutterSecureStorage _storage;
+  final SharedPreferences _prefs;
+  final Dio _dio;
+  String? _token;
 
-  Future<void> _login() async {
-    // If we successfully logged in recently and are being asked to login again,
-    // something is kicking us out — back off to avoid a fight.
-    if (_lastLoginAt != null) {
-      final elapsed = DateTime.now().difference(_lastLoginAt!);
-      if (elapsed < _reloginBackoff) {
-        final remaining = _reloginBackoff - elapsed;
-        debugPrint('[SemsClient] _login: backoff active, last login ${elapsed.inSeconds}s ago, blocking for ${remaining.inSeconds}s more');
-        throw ReloginBackoffException(remaining);
-      }
+  static bool _acceptStatus(int? status) =>
+      status != null && (status < 300 || status == 401);
+
+  Future<void> clearToken() => _authLock.synchronized(() async {
+        _token = null;
+        await _storage.delete(key: kSecureSemsToken);
+      });
+
+  Future<void> _reauth(String? failed) => _authLock.synchronized(() async {
+        final stored = await _storage.read(key: kSecureSemsToken);
+        if (stored != null && stored != failed) {
+          debugPrint('[SemsClient] _reauth: adopting stored token');
+          _token = stored;
+          return;
+        }
+        if (stored != null) await _throwIfBackoff();
+        _token = await _login();
+      });
+
+  Future<void> _throwIfBackoff() async {
+    final lastLoginMs = await _storage.read(key: kSecureSemsLastLoginMs);
+    if (lastLoginMs == null) return;
+    final elapsed = DateTime.now()
+        .difference(DateTime.fromMillisecondsSinceEpoch(int.parse(lastLoginMs)));
+    if (elapsed < _reloginBackoff) {
+      debugPrint('[SemsClient] _reauth: fresh token rejected ${elapsed.inSeconds}s after login, backing off');
+      throw ReloginBackoffException(_reloginBackoff - elapsed);
     }
-    debugPrint('[SemsClient] _login: starting login request');
-    final username = await _storage.read(key: 'sems_username') ?? '';
-    final password = await _storage.read(key: 'sems_password') ?? '';
+  }
 
-    // MD5 hex string, then base64 — matches Python: b64encode(md5(...).hexdigest().encode())
+  Future<String> _login() async {
+    debugPrint('[SemsClient] _login: starting login request');
+    final username = await _storage.read(key: kSecureSemsUsername) ?? '';
+    final password = await _storage.read(key: kSecureSemsPassword) ?? '';
     final md5Hex = md5.convert(utf8.encode(password)).toString();
     final pwdHash = base64Encode(utf8.encode(md5Hex));
 
@@ -72,56 +85,30 @@ class SemsClient {
         'isLocal': false,
         'isChinese': false,
       },
-      options: Options(headers: _authHeaders()),
+      options: Options(headers: _authHeaders(_emptyToken)),
     );
 
     final data = resp.data['data'];
-    if (data == null) {
-      debugPrint('[SemsClient] _login: FAILED — ${resp.data}');
-      throw Exception('Login failed: ${resp.data}');
-    }
+    if (data == null) throw Exception('Login failed: ${resp.data}');
 
-    _tokenObj = Map<String, dynamic>.from(data);
-    _tokenIsReal = true;
-    _lastLoginAt = DateTime.now();
-    debugPrint('[SemsClient] _login: success, uid=${_tokenObj['uid']}');
-    await _storage.write(key: 'sems_token', value: jsonEncode(_tokenObj));
+    final token = jsonEncode(data);
+    await _storage.write(
+        key: kSecureSemsLastLoginMs,
+        value: DateTime.now().millisecondsSinceEpoch.toString());
+    await _storage.write(key: kSecureSemsToken, value: token);
+    debugPrint('[SemsClient] _login: success, uid=${data['uid']}');
+    return token;
   }
 
-  Future<void> _ensureToken() async {
-    if (_tokenIsReal) return;
-    // Don't restore a stored token if we're in the backoff window — it's the
-    // same token the server already rejected.
-    if (_lastLoginAt != null) {
-      final elapsed = DateTime.now().difference(_lastLoginAt!);
-      if (elapsed < _reloginBackoff) {
-        final remaining = _reloginBackoff - elapsed;
-        debugPrint('[SemsClient] _ensureToken: in backoff window, blocking for ${remaining.inSeconds}s');
-        throw ReloginBackoffException(remaining);
-      }
-    }
-    final stored = await _storage.read(key: 'sems_token');
-    if (stored != null) {
-      _tokenObj = jsonDecode(stored) as Map<String, dynamic>;
-      _tokenIsReal = true;
-      debugPrint('[SemsClient] _ensureToken: loaded stored token, uid=${_tokenObj['uid']}');
-    } else {
-      debugPrint('[SemsClient] _ensureToken: no stored token, logging in');
-      await login();
-    }
-  }
-
-  Map<String, String> _authHeaders() {
+  Map<String, String> _authHeaders(Map<String, dynamic> tokenObj) {
     final ts = DateTime.now().millisecondsSinceEpoch;
-    final uid = _tokenObj['uid']?.toString() ?? '';
-    final token = _tokenObj['token']?.toString() ?? '';
-    final sigInput = '$ts@$uid@$token';
-    // Matches Python: b64encode(f"{sha256hex}@{ts}".encode())
-    final sha256Hex = sha256.convert(utf8.encode(sigInput)).toString();
+    final uid = tokenObj['uid']?.toString() ?? '';
+    final token = tokenObj['token']?.toString() ?? '';
+    final sha256Hex = sha256.convert(utf8.encode('$ts@$uid@$token')).toString();
     final signature = base64Encode(utf8.encode('$sha256Hex@$ts'));
 
     return {
-      'token': jsonEncode(_tokenObj),
+      'token': jsonEncode(tokenObj),
       'X-Signature': signature,
       'Currentlang': 'en',
       'Neutral': '0',
@@ -129,46 +116,34 @@ class SemsClient {
   }
 
   bool _isAuthError(Response resp) {
-    if (resp.statusCode == 401) return true;
     final body = resp.data;
-    if (body is! Map) return false;
-    final code = body['code']?.toString() ?? '';
-    // No data field, or known auth error codes
-    if (code == 'C0602') return true; // account_login_abnormal
-    if (body['data'] == null || body['data'] is! Map) return true;
-    return false;
+    return resp.statusCode == 401 ||
+        (body is Map && body['code']?.toString() == 'C0602');
   }
 
-  Future<Response> _get(String url,
-      {Map<String, dynamic>? queryParameters}) async {
-    await _ensureToken();
-    var resp = await _dio.get(url,
-        queryParameters: queryParameters,
-        options: Options(headers: _authHeaders()));
-    if (_isAuthError(resp)) {
-      debugPrint('[SemsClient] GET $url: auth error (code=${resp.data['code']}), re-logging in');
-      _tokenIsReal = false;
-      await login();
-      resp = await _dio.get(url,
-          queryParameters: queryParameters,
-          options: Options(headers: _authHeaders()));
+  Future<Response> _send(
+      Future<Response> Function(Options options) request) async {
+    if (_token == null) await _reauth(null);
+    for (var attempt = 1;; attempt++) {
+      final token = _token!;
+      final headers = _authHeaders(jsonDecode(token) as Map<String, dynamic>);
+      final resp =
+          await request(Options(headers: headers, validateStatus: _acceptStatus));
+      if (!_isAuthError(resp)) return resp;
+      if (attempt == _maxAttempts) {
+        throw Exception('SEMS auth failed: ${resp.data}');
+      }
+      debugPrint('[SemsClient] ${resp.requestOptions.path}: auth error, reauthenticating');
+      await _reauth(token);
     }
-    return resp;
   }
 
-  Future<Response> _post(String url, {required Map<String, dynamic> data}) async {
-    await _ensureToken();
-    var resp = await _dio.post(url,
-        data: data, options: Options(headers: _authHeaders()));
-    if (_isAuthError(resp)) {
-      debugPrint('[SemsClient] POST $url: auth error (code=${resp.data['code']}), re-logging in');
-      _tokenIsReal = false;
-      await login();
-      resp = await _dio.post(url,
-          data: data, options: Options(headers: _authHeaders()));
-    }
-    return resp;
-  }
+  Future<Response> _get(String url, {Map<String, dynamic>? queryParameters}) =>
+      _send((options) =>
+          _dio.get(url, queryParameters: queryParameters, options: options));
+
+  Future<Response> _post(String url, {required Map<String, dynamic> data}) =>
+      _send((options) => _dio.post(url, data: data, options: options));
 
   String get _stationId => _prefs.getString(kPrefStationId)!;
   String get _chargerSn => _prefs.getString(kPrefChargerSn)!;
