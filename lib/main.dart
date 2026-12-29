@@ -7,14 +7,11 @@ import 'app.dart';
 import 'core/providers.dart';
 import 'core/services/notification_service.dart';
 import 'core/config.dart';
+import 'features/sync/sync_job.dart';
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
-  Workmanager().executeTask((taskName, inputData) async {
-    // Battery rating background job — runs in a separate isolate.
-    // Full implementation requires re-initializing services here.
-    return true;
-  });
+  Workmanager().executeTask(runBackgroundTask);
 }
 
 void main() async {
@@ -43,10 +40,5 @@ void main() async {
   await notifications.ready;
   await notifications.requestPermission();
   await Workmanager().initialize(callbackDispatcher);
-  await Workmanager().registerPeriodicTask(
-    'battery-rating',
-    'batteryRating',
-    frequency: const Duration(hours: 24),
-    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-  );
+  await registerDailySync();
 }

@@ -54,6 +54,14 @@ void main() {
     expect(server.logins, 1);
   });
 
+  test('missing credentials cause no login request', () async {
+    final server = FakeSems('a');
+    final (client, _) = await makeClient(server, storage: {kSecureSemsPassword: ''});
+
+    await expectLater(client.getStationFlow(), throwsA(isA<MissingCredentialsException>()));
+    expect(server.logins, 0);
+  });
+
   test('cleared token forces a new login', () async {
     final server = FakeSems('a');
     final (client, _) =
@@ -69,7 +77,7 @@ void main() {
   final calls = <(String, Object?, Future<Object?> Function(SemsClient))>[
     ('getLastCharge', null, (c) => c.getLastCharge()),
     ('stopCharge', null, (c) => c.stopCharge()),
-    ('getPowerCurve', <Object>[], (c) => c.getPowerCurve(DateTime(2026))),
+    ('getPowerCurve', null, (c) => c.getPowerCurve(DateTime(2026))),
   ];
   for (final (name, data, call) in calls) {
     test('$name with $data data is not an auth error', () async {

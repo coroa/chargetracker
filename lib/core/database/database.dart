@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 
 part 'database.g.dart';
 
+@TableIndex(name: 'charges_start_time', columns: {#startTime}, unique: true)
 class Charges extends Table {
   IntColumn get id => integer().autoIncrement()();
   DateTimeColumn get startTime => dateTime()();
@@ -28,13 +29,19 @@ class AppDatabase extends _$AppDatabase {
   AppDatabase.forTesting(super.executor);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+        onUpgrade: (m, from, to) => m.createIndex(chargesStartTime),
+      );
 }
 
 LazyDatabase _openConnection() {
   return LazyDatabase(() async {
     final dir = await getApplicationDocumentsDirectory();
     final file = File(p.join(dir.path, 'chargetracker.db'));
-    return NativeDatabase.createInBackground(file);
+    return NativeDatabase.createInBackground(file,
+        setup: (db) => db.execute('PRAGMA busy_timeout = 5000'));
   });
 }

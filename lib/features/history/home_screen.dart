@@ -24,6 +24,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   DateFilter _filter = const DateFilter();
   Duration _unplugDuration = const Duration(minutes: 90);
   bool _useTimer = true;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle =
+        AppLifecycleListener(onResume: ref.read(chargeDaoProvider).refreshCharges);
+  }
+
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

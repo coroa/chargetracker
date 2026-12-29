@@ -2,6 +2,8 @@ import '../models/charge_snapshot.dart';
 import '../models/charge_log_entry.dart';
 import 'sems_client.dart';
 
+typedef SocPoint = ({DateTime time, double soc});
+
 class ChargepointService {
   ChargepointService(this._client);
 
@@ -24,8 +26,16 @@ return StationFlow.fromJson(data);
     return ChargeLogEntry.fromJson(list[0] as Map<String, dynamic>);
   }
 
-  Future<List<dynamic>> fetchPowerCurve(DateTime date) =>
-      _client.getPowerCurve(date);
+  Future<List<SocPoint>> fetchSocCurve(DateTime date) async {
+    final data = await _client.getPowerCurve(date);
+    final items = (data['dataList'] as List<dynamic>).cast<Map<String, dynamic>>();
+    final soc = items.singleWhere((item) => item['item'] == 'soc');
+    return [
+      for (final point in (soc['powerData'] as List<dynamic>).cast<Map<String, dynamic>>())
+        if (point['power'] case final num power)
+          (time: DateTime.parse(point['tp'] as String), soc: power.toDouble()),
+    ];
+  }
 
   Future<void> stopCharge() => _client.stopCharge();
 }

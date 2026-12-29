@@ -8,6 +8,7 @@ import '../../core/models/charge_snapshot.dart';
 import '../../core/services/chargepoint_service.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/services/sems_client.dart';
+import '../sync/sync_job.dart';
 import 'charge_session.dart';
 
 enum TaskCommand { stop, sync }
@@ -145,7 +146,11 @@ class ChargeTaskHandler extends TaskHandler {
     );
     _send(TaskEvent.finished);
     _tracker = null;
-    await _ensure(FlutterForegroundTask.stopService());
+    try {
+      await requestSync();
+    } finally {
+      await _ensure(FlutterForegroundTask.stopService());
+    }
   }
 
   void _report(Object error) {

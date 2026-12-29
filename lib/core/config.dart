@@ -10,6 +10,8 @@ const kPrefPollingIntervalSeconds = 'polling_interval_seconds';
 const kPrefDefaultUnplugMinutes = 'default_unplug_minutes';
 const kPrefActiveSession = 'active_charge_session';
 const kPrefPendingCharge = 'pending_charge';
+const kPrefSpreadsheetId = 'sheets_spreadsheet_id';
+const kPrefSyncStatus = 'sheets_sync_status';
 const kPrefUnplugTimerEndMs = 'active_charge_unplug_timer_end_ms';
 
 // FlutterSecureStorage keys

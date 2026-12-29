@@ -25,6 +25,7 @@ dependencies:
   # HTTP
   dio: ^5.9.2
   crypto: ^3.0.6
+  http: ^1.2.0
 
   # Background / foreground service
   flutter_foreground_task: ^11.0.3

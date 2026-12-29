@@ -90,8 +90,11 @@ class ActiveChargeNotifier extends Notifier<ActiveChargeState> {
     }
   }
 
-  Future<void> _storePendingCharge() =>
-      storePendingCharge(_prefs, ref.read(chargeDaoProvider));
+  Future<void> _storePendingCharge() async {
+    final dao = ref.read(chargeDaoProvider);
+    await storePendingCharge(_prefs, dao);
+    dao.refreshCharges();
+  }
 
   void _onTaskData(Object data) {
     final message = jsonDecode(data as String) as Map<String, dynamic>;
@@ -166,18 +169,17 @@ final activeChargeProvider =
         ActiveChargeNotifier.new);
 
 final liveFlowProvider =
-    AsyncNotifierProvider<LiveFlowNotifier, StationFlow>(LiveFlowNotifier.new);
+    AsyncNotifierProvider<LiveFlowNotifier, StationFlow>(LiveFlowNotifier.new,
+        retry: (_, __) => null);
 
 class LiveFlowNotifier extends AsyncNotifier<StationFlow> {
-  bool _disposed = false;
-
   bool get _tracking => ref.read(activeChargeProvider).tracking;
 
   @override
   Future<StationFlow> build() {
-    _disposed = false;
-    ref.onDispose(() => _disposed = true);
-    _loop();
+    var disposed = false;
+    ref.onDispose(() => disposed = true);
+    _loop(() => disposed);
     return _tracking ? Completer<StationFlow>().future : _fetch();
   }
 
@@ -186,20 +188,20 @@ class LiveFlowNotifier extends AsyncNotifier<StationFlow> {
   Future<StationFlow> _fetch() =>
       ref.read(chargepointServiceProvider).fetchStationFlow();
 
-  Future<void> _loop() async {
+  Future<void> _loop(bool Function() isDisposed) async {
     await Future.delayed(const Duration(seconds: 60));
-    while (!_disposed) {
+    while (!isDisposed()) {
       Duration delay = const Duration(seconds: 60);
       if (!_tracking) {
         try {
           final flow = await _fetch();
-          if (!_disposed) state = AsyncData(flow);
+          if (!isDisposed()) state = AsyncData(flow);
         } on ReloginBackoffException catch (e) {
-          if (!_disposed) state = AsyncError(e, StackTrace.current);
+          if (!isDisposed()) state = AsyncError(e, StackTrace.current);
           delay = e.remaining + const Duration(seconds: 5);
           debugPrint('[LiveFlowNotifier] backoff: waiting ${delay.inSeconds}s before retry');
         } catch (e, stack) {
-          if (!_disposed) state = AsyncError(e, stack);
+          if (!isDisposed()) state = AsyncError(e, stack);
         }
       }
       await Future.delayed(delay);

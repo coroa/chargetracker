@@ -19,7 +19,8 @@ class ChargeDao extends DatabaseAccessor<AppDatabase> with _$ChargeDaoMixin {
         .watch();
   }
 
-  Future<int> insertCharge(ChargesCompanion entry) => into(charges).insert(entry);
+  Future<void> insertCharge(ChargesCompanion entry) => into(charges)
+      .insert(entry, onConflict: DoNothing(target: [charges.startTime]));
 
   Future<void> updateCharge(ChargesCompanion entry) =>
       (update(charges)..where((t) => t.id.equals(entry.id.value))).write(entry);
@@ -31,7 +32,19 @@ class ChargeDao extends DatabaseAccessor<AppDatabase> with _$ChargeDaoMixin {
       .get();
 
   Future<List<Charge>> getUnsyncedCharges() =>
-      (select(charges)..where((t) => t.syncedToSheets.equals(false))).get();
+      (select(charges)
+            ..where((t) => t.syncedToSheets.equals(false))
+            ..orderBy([(t) => OrderingTerm.asc(t.startTime)]))
+          .get();
+
+  Future<void> markSynced(List<int> ids) =>
+      (update(charges)..where((t) => t.id.isIn(ids)))
+          .write(const ChargesCompanion(syncedToSheets: Value(true)));
+
+  Future<void> markAllUnsynced() =>
+      update(charges).write(const ChargesCompanion(syncedToSheets: Value(false)));
+
+  void refreshCharges() => attachedDatabase.markTablesUpdated([charges]);
 
   Stream<List<ChartPoint>> watchChartData(ChartPeriod period) =>
       (select(charges)..orderBy([(t) => OrderingTerm.asc(t.startTime)]))

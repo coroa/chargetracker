@@ -394,7 +394,7 @@ The history list tile shows a neutral indicator while `unknown`, updates automat
 
 ## Google Sheets Sync
 
-- Auth: `google_sign_in`, scope `https://www.googleapis.com/auth/spreadsheets`
+- Auth: `google_sign_in`, scope `https://www.googleapis.com/auth/drive.file` (only files the app created)
 - Sheet name: `Charges`
 - Columns: `Date | Duration (min) | Energy (kWh) | Peak Power (kW) | Home Bat. Start (%) | Home Bat. End (%) | Battery Rating | Session ID`
 - Append via `sheets.spreadsheets.values.append()` on session end

@@ -70,9 +70,10 @@ class SemsClient {
   }
 
   Future<String> _login() async {
-    debugPrint('[SemsClient] _login: starting login request');
     final username = await _storage.read(key: kSecureSemsUsername) ?? '';
     final password = await _storage.read(key: kSecureSemsPassword) ?? '';
+    if (username.isEmpty || password.isEmpty) throw MissingCredentialsException();
+    debugPrint('[SemsClient] _login: starting login request');
     final md5Hex = md5.convert(utf8.encode(password)).toString();
     final pwdHash = base64Encode(utf8.encode(md5Hex));
 
@@ -182,7 +183,7 @@ class SemsClient {
     return (resp.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
-  Future<List<dynamic>> getPowerCurve(DateTime date) async {
+  Future<Map<String, dynamic>> getPowerCurve(DateTime date) async {
     final dateStr =
         '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
     final resp = await _post(
@@ -196,7 +197,7 @@ class SemsClient {
         'endTime': '$dateStr 23:59:59',
       },
     );
-    return (resp.data['data'] as List<dynamic>?) ?? [];
+    return (resp.data['data'] as Map<String, dynamic>?) ?? {};
   }
 
   Future<void> stopCharge() async {
@@ -207,6 +208,11 @@ class SemsClient {
       'productModel': productModel,
     });
   }
+}
+
+class MissingCredentialsException implements Exception {
+  @override
+  String toString() => 'Enter your SEMS login in the settings';
 }
 
 class ReloginBackoffException implements Exception {

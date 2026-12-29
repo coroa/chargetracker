@@ -614,11 +614,14 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
   late final $ChargesTable charges = $ChargesTable(this);
+  late final Index chargesStartTime = Index('charges_start_time',
+      'CREATE UNIQUE INDEX charges_start_time ON charges (start_time)');
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
-  List<DatabaseSchemaEntity> get allSchemaEntities => [charges];
+  List<DatabaseSchemaEntity> get allSchemaEntities =>
+      [charges, chargesStartTime];
 }
 
 typedef $$ChargesTableCreateCompanionBuilder = ChargesCompanion Function({

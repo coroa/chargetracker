@@ -1,7 +1,11 @@
+import 'dart:async';
+import 'package:google_sign_in/google_sign_in.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config.dart';
 import '../core/providers.dart';
+import '../core/services/google_access.dart';
+import '../features/sync/sync_job.dart';
 import '../features/active_charge/active_charge_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -22,11 +26,16 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   bool _loading = true;
   String? _testResult;
+  String? _syncStatus;
+  late final Timer _syncStatusTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _refreshSyncStatus();
+    _syncStatusTimer =
+        Timer.periodic(const Duration(seconds: 2), (_) => _refreshSyncStatus());
   }
 
   Future<void> _load() async {
@@ -57,7 +66,10 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             password != await storage.read(key: kSecureSemsPassword);
     await storage.write(key: kSecureSemsUsername, value: username);
     await storage.write(key: kSecureSemsPassword, value: password);
-    if (credentialsChanged) await ref.read(semsClientProvider).clearToken();
+    if (credentialsChanged) {
+      await ref.read(semsClientProvider).clearToken();
+      ref.invalidate(liveFlowProvider);
+    }
     await prefs.setString(kPrefStationId, _stationIdCtrl.text.trim());
     await prefs.setString(kPrefChargerSn, _chargerSnCtrl.text.trim());
     await prefs.setString(kPrefProductModel, _productModelCtrl.text.trim());
@@ -86,6 +98,28 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     } catch (e) {
       setState(() => _testResult = 'Error: $e');
     }
+  }
+
+  Future<void> _connectGoogle() async {
+    try {
+      await connectGoogle();
+      await _syncNow();
+    } on GoogleSignInException catch (e) {
+      setState(() => _syncStatus = 'Error: $e');
+    }
+  }
+
+  Future<void> _syncNow() async {
+    await ref.read(sharedPrefsProvider).setString(kPrefSyncStatus, 'Sync requested');
+    await requestSync();
+    await _refreshSyncStatus();
+  }
+
+  Future<void> _refreshSyncStatus() async {
+    final prefs = ref.read(sharedPrefsProvider);
+    await prefs.reload();
+    if (!mounted) return;
+    setState(() => _syncStatus = prefs.getString(kPrefSyncStatus));
   }
 
   String _statusLabel(int status) => switch (status) {
@@ -135,6 +169,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                 )),
           ],
           const SizedBox(height: 16),
+          _section('Google Sheets'),
+          FilledButton(
+              onPressed: _connectGoogle, child: const Text('Connect Google account')),
+          OutlinedButton(onPressed: _syncNow, child: const Text('Sync now')),
+          if (_syncStatus case final status?) Text(status),
+          const SizedBox(height: 16),
           _section('Timing'),
           _field('Polling interval (seconds, min 15)', _pollingCtrl,
               keyboard: TextInputType.number),
@@ -172,6 +212,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   void dispose() {
+    _syncStatusTimer.cancel();
     for (final c in [
       _usernameCtrl,
       _passwordCtrl,
