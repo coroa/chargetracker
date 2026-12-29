@@ -63,17 +63,28 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
 
   Widget _buildChart(List<ChartPoint> points) {
     final maxY = points.map((p) => p.totalKwh).reduce((a, b) => a > b ? a : b);
+    final colors = Theme.of(context).colorScheme;
+    final tooltipStyle = TextStyle(color: colors.onInverseSurface, fontSize: 14);
 
     return BarChart(
       BarChartData(
         maxY: maxY * 1.2,
+        barTouchData: BarTouchData(
+          touchTooltipData: BarTouchTooltipData(
+            fitInsideHorizontally: true,
+            fitInsideVertically: true,
+            getTooltipColor: (_) => colors.inverseSurface,
+            getTooltipItem: (group, index, rod, rodIndex) =>
+                BarTooltipItem('${points[index].label}\n${rod.toY.round()} kWh', tooltipStyle),
+          ),
+        ),
         barGroups: points.indexed
             .map((entry) => BarChartGroupData(
                   x: entry.$1,
                   barRods: [
                     BarChartRodData(
                       toY: entry.$2.totalKwh,
-                      color: Theme.of(context).colorScheme.primary,
+                      color: colors.primary,
                       width: 16,
                       borderRadius: BorderRadius.circular(4),
                     ),
