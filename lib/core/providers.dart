@@ -61,7 +61,7 @@ class DateFilter {
 }
 
 final chartDataProvider =
-    FutureProvider.family<List<ChartPoint>, ChartPeriod>((ref, period) {
+    StreamProvider.family<List<ChartPoint>, ChartPeriod>((ref, period) {
   final dao = ref.watch(chargeDaoProvider);
-  return dao.getChartData(period);
+  return dao.watchChartData(period);
 });

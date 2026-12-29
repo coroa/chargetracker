@@ -33,21 +33,25 @@ class ChargeDao extends DatabaseAccessor<AppDatabase> with _$ChargeDaoMixin {
   Future<List<Charge>> getUnsyncedCharges() =>
       (select(charges)..where((t) => t.syncedToSheets.equals(false))).get();
 
-  Future<List<ChartPoint>> getChartData(ChartPeriod period) async {
-    final rows = await (select(charges)..orderBy([(t) => OrderingTerm.asc(t.startTime)])).get();
-    if (rows.isEmpty) return [];
+  Stream<List<ChartPoint>> watchChartData(ChartPeriod period) =>
+      (select(charges)..orderBy([(t) => OrderingTerm.asc(t.startTime)]))
+          .watch()
+          .map((rows) => _chartPoints(rows, period));
+}
 
-    final totals = <DateTime, double>{};
-    for (final charge in rows) {
-      final start = period.startOf(charge.startTime);
-      totals[start] = (totals[start] ?? 0) + charge.energyKwh;
-    }
-    final last = totals.keys.last;
-    return [
-      for (var start = totals.keys.first; !start.isAfter(last); start = period.next(start))
-        ChartPoint(label: period.label(start), totalKwh: totals[start] ?? 0),
-    ];
+List<ChartPoint> _chartPoints(List<Charge> charges, ChartPeriod period) {
+  if (charges.isEmpty) return [];
+
+  final totals = <DateTime, double>{};
+  for (final charge in charges) {
+    final start = period.startOf(charge.startTime);
+    totals[start] = (totals[start] ?? 0) + charge.energyKwh;
   }
+  final last = totals.keys.last;
+  return [
+    for (var start = totals.keys.first; !start.isAfter(last); start = period.next(start))
+      ChartPoint(label: period.label(start), totalKwh: totals[start] ?? 0),
+  ];
 }
 
 enum ChartPeriod {

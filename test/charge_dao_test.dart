@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:chargetracker/core/database/charge_dao.dart';
 import 'package:chargetracker/core/database/database.dart';
 import 'package:drift/native.dart';
@@ -36,9 +38,26 @@ void main() {
         await dao.insertCharge(chargeAt(start));
       }
 
-      final points = await dao.getChartData(period);
+      final points = await dao.watchChartData(period).first;
 
       expect([for (final p in points) (p.label, p.totalKwh)], expected);
     });
   }
+
+  test('chart data updates when a charge is added', () async {
+    final db = AppDatabase.forTesting(NativeDatabase.memory());
+    addTearDown(db.close);
+    final dao = ChargeDao(db);
+    final totals = StreamIterator(dao
+        .watchChartData(ChartPeriod.month)
+        .map((points) => [for (final p in points) p.totalKwh]));
+    addTearDown(totals.cancel);
+
+    await totals.moveNext();
+    expect(totals.current, isEmpty);
+
+    await dao.insertCharge(chargeAt(DateTime(2026, 12, 1)));
+    await totals.moveNext();
+    expect(totals.current, [1]);
+  });
 }

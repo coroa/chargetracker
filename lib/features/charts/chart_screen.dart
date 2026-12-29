@@ -106,6 +106,7 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
                 style: const TextStyle(fontSize: 10),
               ),
               reservedSize: _axisWidth,
+              maxIncluded: false,
             ),
           ),
           topTitles:
