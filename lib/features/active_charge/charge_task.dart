@@ -70,7 +70,7 @@ class ChargeTaskHandler extends TaskHandler {
     final client = SemsClient(secureStorage: const FlutterSecureStorage(), prefs: _prefs);
     _chargepoint = ChargepointService(client);
     _notifications = NotificationService();
-    await _notifications.init();
+    await _notifications.ready;
     final session = ActiveSession.load(_prefs);
     if (session == null) {
       await _ensure(FlutterForegroundTask.stopService());

@@ -28,16 +28,6 @@ void main() async {
   prefs.getString(kPrefProductModel) ?? await prefs.setString(kPrefProductModel, kDefaultProductModel);
 
   final notifications = NotificationService();
-  await notifications.init();
-  await notifications.requestPermission();
-
-  await Workmanager().initialize(callbackDispatcher);
-  await Workmanager().registerPeriodicTask(
-    'battery-rating',
-    'batteryRating',
-    frequency: const Duration(hours: 24),
-    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
-  );
 
   runApp(
     ProviderScope(
@@ -47,5 +37,16 @@ void main() async {
       ],
       child: const ChargeTrackerApp(),
     ),
+  );
+
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  await notifications.ready;
+  await notifications.requestPermission();
+  await Workmanager().initialize(callbackDispatcher);
+  await Workmanager().registerPeriodicTask(
+    'battery-rating',
+    'batteryRating',
+    frequency: const Duration(hours: 24),
+    existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
   );
 }

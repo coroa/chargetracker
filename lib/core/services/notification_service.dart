@@ -32,7 +32,9 @@ String chargingNotificationText(ChargeSnapshot snapshot, double batterySoc,
 class NotificationService {
   final _plugin = FlutterLocalNotificationsPlugin();
 
-  Future<void> init() async {
+  late final Future<void> ready = _init();
+
+  Future<void> _init() async {
     tz.initializeTimeZones();
     final tzInfo = await FlutterTimezone.getLocalTimezone();
     tz.setLocalLocation(tz.getLocation(tzInfo.identifier));
@@ -50,6 +52,7 @@ class NotificationService {
   }
 
   Future<void> scheduleUnplugTimer(Duration duration) async {
+    await ready;
     final scheduledTime = tz.TZDateTime.now(tz.local).add(duration);
     await _plugin.zonedSchedule(
       id: kUnplugTimerNotificationId,
@@ -69,13 +72,16 @@ class NotificationService {
     );
   }
 
-  Future<void> cancelUnplugTimer() =>
-      _plugin.cancel(id: kUnplugTimerNotificationId);
+  Future<void> cancelUnplugTimer() async {
+    await ready;
+    await _plugin.cancel(id: kUnplugTimerNotificationId);
+  }
 
   Future<void> showSessionComplete({
     required double energyKwh,
     required int durationMinutes,
   }) async {
+    await ready;
     await _plugin.show(
       id: kSessionCompleteNotificationId,
       title: 'Charging complete',
