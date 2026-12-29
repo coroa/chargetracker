@@ -1,10 +1,7 @@
-import 'dart:convert';
-import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../core/config.dart';
 import '../core/providers.dart';
-import '../core/services/charge_csv.dart';
 import '../features/active_charge/active_charge_provider.dart';
 
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -91,20 +88,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     }
   }
 
-  Future<void> _exportCsv() async {
-    final charges = await ref.read(chargeDaoProvider).watchCharges().first;
-    final date = DateTime.now().toIso8601String().substring(0, 10);
-    final saved = await FilePicker.saveFile(
-      fileName: 'chargetracker-$date.csv',
-      bytes: utf8.encode(chargesToCsv(charges)),
-      mimeType: 'text/csv',
-    );
-    if (saved != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Exported ${charges.length} charges')));
-    }
-  }
-
   String _statusLabel(int status) => switch (status) {
         0 => 'Idle',
         1 => 'Connected (not charging)',
@@ -157,12 +140,6 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               keyboard: TextInputType.number),
           _field('Default unplug reminder (minutes)', _unplugCtrl,
               keyboard: TextInputType.number),
-          const SizedBox(height: 16),
-          _section('Data'),
-          FilledButton(
-            onPressed: _exportCsv,
-            child: const Text('Export charges as CSV'),
-          ),
         ],
       ),
     );

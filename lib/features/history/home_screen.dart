@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/models/charge_snapshot.dart';
 import '../../core/providers.dart';
+import '../../core/services/charge_csv.dart';
 import '../../core/services/notification_service.dart';
 import '../../core/widgets/backoff_countdown.dart';
 import '../active_charge/active_charge_provider.dart';
@@ -36,6 +39,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           IconButton(
             icon: const Icon(Icons.bar_chart),
             onPressed: () => Navigator.pushNamed(context, '/charts'),
+          ),
+          IconButton(
+            icon: const Icon(Icons.file_download),
+            tooltip: 'Export charges as CSV',
+            onPressed: _exportCsv,
           ),
           IconButton(
             icon: const Icon(Icons.settings),
@@ -179,6 +187,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _exportCsv() async {
+    final charges = await ref.read(chargeDaoProvider).watchCharges().first;
+    final date = DateTime.now().toIso8601String().substring(0, 10);
+    final saved = await FilePicker.saveFile(
+      fileName: 'chargetracker-$date.csv',
+      bytes: utf8.encode(chargesToCsv(charges)),
+      mimeType: 'text/csv',
+    );
+    if (saved != null && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Exported ${charges.length} charges')));
+    }
   }
 
   Future<void> _showStartSheet(BuildContext context) async {
