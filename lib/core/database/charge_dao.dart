@@ -34,22 +34,49 @@ class ChargeDao extends DatabaseAccessor<AppDatabase> with _$ChargeDaoMixin {
       (select(charges)..where((t) => t.syncedToSheets.equals(false))).get();
 
   Future<List<ChartPoint>> getChartData(ChartPeriod period) async {
-    final format = period == ChartPeriod.week ? '%Y-%W' : '%Y-%m';
-    final rows = await customSelect(
-      "SELECT strftime('$format', start_time, 'unixepoch', 'localtime') AS period, "
-      'SUM(energy_kwh) AS total FROM charges GROUP BY period ORDER BY period',
-      readsFrom: {charges},
-    ).get();
-    return rows
-        .map((r) => ChartPoint(
-              label: r.read<String>('period'),
-              totalKwh: r.read<double>('total'),
-            ))
-        .toList();
+    final rows = await (select(charges)..orderBy([(t) => OrderingTerm.asc(t.startTime)])).get();
+    if (rows.isEmpty) return [];
+
+    final totals = <DateTime, double>{};
+    for (final charge in rows) {
+      final start = period.startOf(charge.startTime);
+      totals[start] = (totals[start] ?? 0) + charge.energyKwh;
+    }
+    final last = totals.keys.last;
+    return [
+      for (var start = totals.keys.first; !start.isAfter(last); start = period.next(start))
+        ChartPoint(label: period.label(start), totalKwh: totals[start] ?? 0),
+    ];
   }
 }
 
-enum ChartPeriod { week, month }
+enum ChartPeriod {
+  week,
+  month;
+
+  DateTime startOf(DateTime time) => switch (this) {
+        week => DateTime(time.year, time.month, time.day - time.weekday + 1),
+        month => DateTime(time.year, time.month),
+      };
+
+  DateTime next(DateTime start) => switch (this) {
+        week => DateTime(start.year, start.month, start.day + 7),
+        month => DateTime(start.year, start.month + 1),
+      };
+
+  String label(DateTime start) => switch (this) {
+        week => _isoWeekLabel(start),
+        month => '${start.year}-${_twoDigits(start.month)}',
+      };
+}
+
+String _isoWeekLabel(DateTime monday) {
+  final thursday = DateTime.utc(monday.year, monday.month, monday.day + 3);
+  final week = thursday.difference(DateTime.utc(thursday.year)).inDays ~/ 7 + 1;
+  return '${thursday.year}-W${_twoDigits(week)}';
+}
+
+String _twoDigits(int value) => value.toString().padLeft(2, '0');
 
 class ChartPoint {
   const ChartPoint({required this.label, required this.totalKwh});

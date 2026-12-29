@@ -3,10 +3,10 @@ import 'package:chargetracker/core/database/database.dart';
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-ChargesCompanion chargeAt(DateTime start, double energyKwh) => ChargesCompanion.insert(
+ChargesCompanion chargeAt(DateTime start) => ChargesCompanion.insert(
       startTime: start,
       endTime: start.add(const Duration(hours: 1)),
-      energyKwh: energyKwh,
+      energyKwh: 1,
       peakPowerKw: 11,
       durationMinutes: 60,
       sessionId: '$start',
@@ -15,17 +15,26 @@ ChargesCompanion chargeAt(DateTime start, double energyKwh) => ChargesCompanion.
     );
 
 void main() {
-  for (final (period, expected) in [
-    (ChartPeriod.week, [('2026-19', 1), ('2026-21', 2), ('2026-22', 4)]),
-    (ChartPeriod.month, [('2026-05', 3), ('2026-06', 4)]),
+  for (final (period, starts, expected) in [
+    (
+      ChartPeriod.week,
+      [DateTime(2026, 12, 13, 23, 30), DateTime(2026, 12, 14, 0, 30), DateTime(2026, 12, 28), DateTime(2027, 1, 3), DateTime(2027, 1, 4)],
+      [('2026-W50', 1), ('2026-W51', 1), ('2026-W52', 0), ('2026-W53', 2), ('2027-W01', 1)],
+    ),
+    (
+      ChartPeriod.month,
+      [DateTime(2026, 11, 30, 23, 30), DateTime(2026, 12, 1, 0, 30), DateTime(2026, 12, 31), DateTime(2027, 2, 1)],
+      [('2026-11', 1), ('2026-12', 2), ('2027-01', 0), ('2027-02', 1)],
+    ),
+    (ChartPeriod.month, <DateTime>[], <(String, int)>[]),
   ]) {
-    test('chart data is grouped by local ${period.name}', () async {
+    test('${starts.length} charges are totalled per local ${period.name} without gaps', () async {
       final db = AppDatabase.forTesting(NativeDatabase.memory());
       addTearDown(db.close);
       final dao = ChargeDao(db);
-      await dao.insertCharge(chargeAt(DateTime(2026, 5, 11, 12), 1));
-      await dao.insertCharge(chargeAt(DateTime(2026, 5, 31, 23, 30), 2));
-      await dao.insertCharge(chargeAt(DateTime(2026, 6, 1, 0, 30), 4));
+      for (final start in starts) {
+        await dao.insertCharge(chargeAt(start));
+      }
 
       final points = await dao.getChartData(period);
 

@@ -1,8 +1,13 @@
+import 'dart:math';
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/database/charge_dao.dart';
 import '../../core/providers.dart';
+
+const _axisWidth = 56.0;
+const _barSlotWidth = 56.0;
 
 class ChartScreen extends ConsumerStatefulWidget {
   const ChartScreen({super.key});
@@ -38,7 +43,17 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
             ? const Center(child: Text('No data yet.'))
             : Padding(
                 padding: const EdgeInsets.all(16),
-                child: _buildChart(points),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => SingleChildScrollView(
+                    key: ValueKey(_period),
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: SizedBox(
+                      width: max(constraints.maxWidth, points.length * _barSlotWidth + _axisWidth),
+                      child: _buildChart(points),
+                    ),
+                  ),
+                ),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
@@ -83,19 +98,19 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
               reservedSize: 32,
             ),
           ),
-          leftTitles: AxisTitles(
+          rightTitles: AxisTitles(
             sideTitles: SideTitles(
               showTitles: true,
               getTitlesWidget: (value, meta) => Text(
                 '${value.toInt()} kWh',
                 style: const TextStyle(fontSize: 10),
               ),
-              reservedSize: 56,
+              reservedSize: _axisWidth,
             ),
           ),
           topTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          rightTitles:
+          leftTitles:
               const AxisTitles(sideTitles: SideTitles(showTitles: false)),
         ),
         borderData: FlBorderData(show: false),
