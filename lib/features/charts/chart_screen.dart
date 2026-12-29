@@ -8,6 +8,8 @@ import '../../core/providers.dart';
 
 const _axisWidth = 56.0;
 const _barSlotWidth = 56.0;
+const _labelHeight = 32.0;
+const _hiddenTitles = AxisTitles(sideTitles: SideTitles(showTitles: false));
 
 class ChartScreen extends ConsumerStatefulWidget {
   const ChartScreen({super.key});
@@ -43,17 +45,7 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
             ? const Center(child: Text('No data yet.'))
             : Padding(
                 padding: const EdgeInsets.all(16),
-                child: LayoutBuilder(
-                  builder: (context, constraints) => SingleChildScrollView(
-                    key: ValueKey(_period),
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: SizedBox(
-                      width: max(constraints.maxWidth, points.length * _barSlotWidth + _axisWidth),
-                      child: _buildChart(points),
-                    ),
-                  ),
-                ),
+                child: _buildChart(points),
               ),
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (e, _) => Center(child: Text('Error: $e')),
@@ -62,13 +54,69 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
   }
 
   Widget _buildChart(List<ChartPoint> points) {
-    final maxY = points.map((p) => p.totalKwh).reduce((a, b) => a > b ? a : b);
+    final maxY = points.map((p) => p.totalKwh).reduce(max) * 1.2;
+
+    return Row(
+      children: [
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => SingleChildScrollView(
+              key: ValueKey(_period),
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              child: SizedBox(
+                width: max(constraints.maxWidth, points.length * _barSlotWidth),
+                child: _buildBars(points, maxY),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(width: _axisWidth, child: _buildAxis(maxY)),
+      ],
+    );
+  }
+
+  Widget _buildAxis(double maxY) {
+    return BarChart(
+      BarChartData(
+        minY: 0,
+        maxY: maxY,
+        titlesData: FlTitlesData(
+          rightTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              getTitlesWidget: (value, meta) => Text(
+                '${value.toInt()} kWh',
+                style: const TextStyle(fontSize: 10),
+              ),
+              reservedSize: _axisWidth,
+              maxIncluded: false,
+            ),
+          ),
+          bottomTitles: AxisTitles(
+            sideTitles: SideTitles(
+              showTitles: true,
+              getTitlesWidget: (value, meta) => const SizedBox.shrink(),
+              reservedSize: _labelHeight,
+            ),
+          ),
+          leftTitles: _hiddenTitles,
+          topTitles: _hiddenTitles,
+        ),
+        borderData: FlBorderData(show: false),
+        gridData: const FlGridData(show: false),
+      ),
+    );
+  }
+
+  Widget _buildBars(List<ChartPoint> points, double maxY) {
     final colors = Theme.of(context).colorScheme;
     final tooltipStyle = TextStyle(color: colors.onInverseSurface, fontSize: 14);
 
     return BarChart(
       BarChartData(
-        maxY: maxY * 1.2,
+        minY: 0,
+        maxY: maxY,
         barTouchData: BarTouchData(
           touchTooltipData: BarTouchTooltipData(
             fitInsideHorizontally: true,
@@ -106,24 +154,12 @@ class _ChartScreenState extends ConsumerState<ChartScreen> {
                       overflow: TextOverflow.ellipsis),
                 );
               },
-              reservedSize: 32,
+              reservedSize: _labelHeight,
             ),
           ),
-          rightTitles: AxisTitles(
-            sideTitles: SideTitles(
-              showTitles: true,
-              getTitlesWidget: (value, meta) => Text(
-                '${value.toInt()} kWh',
-                style: const TextStyle(fontSize: 10),
-              ),
-              reservedSize: _axisWidth,
-              maxIncluded: false,
-            ),
-          ),
-          topTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
-          leftTitles:
-              const AxisTitles(sideTitles: SideTitles(showTitles: false)),
+          rightTitles: _hiddenTitles,
+          leftTitles: _hiddenTitles,
+          topTitles: _hiddenTitles,
         ),
         borderData: FlBorderData(show: false),
         gridData: const FlGridData(show: true),
