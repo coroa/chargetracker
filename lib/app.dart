@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'features/history/home_screen.dart';
 import 'features/charts/chart_screen.dart';
 import 'settings/settings_screen.dart';

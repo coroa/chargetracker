@@ -877,7 +877,11 @@ class $$ChargesTableTableManager extends RootTableManager<
             syncedToSheets: syncedToSheets,
           ),
           withReferenceMapper: (p0) => p0
-              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .map((e) => (
+                    e.readTable<$ChargesTable, Charge>(table),
+                    BaseReferences<_$AppDatabase, $ChargesTable, Charge>(
+                        db, table, e)
+                  ))
               .toList(),
           prefetchHooksCallback: null,
         ));
