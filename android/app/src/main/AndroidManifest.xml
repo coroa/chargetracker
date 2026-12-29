@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC"/>
     <application
-        android:label="chargetracker"
+        android:label="Charge Tracker"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -39,7 +39,7 @@
             android:name="flutterEmbedding"
             android:value="2" />
         <meta-data
-            android:name="com.example.chargetracker.NOTIFICATION_ICON"
+            android:name="io.github.coroa.chargetracker.NOTIFICATION_ICON"
             android:resource="@drawable/ic_notification" />
         <service
             android:name="com.pravera.flutter_foreground_task.service.ForegroundService"

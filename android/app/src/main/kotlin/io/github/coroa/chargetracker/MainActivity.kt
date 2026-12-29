@@ -1,4 +1,4 @@
-package com.example.chargetracker
+package io.github.coroa.chargetracker
 
 import io.flutter.embedding.android.FlutterActivity
 

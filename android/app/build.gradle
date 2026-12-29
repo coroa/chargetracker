@@ -22,8 +22,11 @@ if (flutterVersionName == null) {
     flutterVersionName = "1.0"
 }
 
+def keystoreProperties = new Properties()
+rootProject.file("key.properties").withInputStream { keystoreProperties.load(it) }
+
 android {
-    namespace = "com.example.chargetracker"
+    namespace = "io.github.coroa.chargetracker"
     compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
@@ -34,8 +37,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.example.chargetracker"
+        applicationId = "io.github.coroa.chargetracker"
         // You can update the following values to match your application needs.
         // For more information, see: https://docs.flutter.dev/deployment/android#reviewing-the-gradle-build-configuration.
         minSdk = flutter.minSdkVersion
@@ -44,11 +46,21 @@ android {
         versionName = flutterVersionName
     }
 
+    signingConfigs {
+        app {
+            storeFile = file(keystoreProperties["storeFile"])
+            storePassword = keystoreProperties["storePassword"]
+            keyAlias = keystoreProperties["keyAlias"]
+            keyPassword = keystoreProperties["keyPassword"]
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.app
+        }
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.debug
+            signingConfig = signingConfigs.app
         }
     }
 }

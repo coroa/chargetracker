@@ -47,7 +47,7 @@ Future<void> startChargeService(SharedPreferences prefs) {
     notificationTitle: kChargingNotificationTitle,
     notificationText: 'Waiting for charger…',
     notificationIcon: const NotificationIcon(
-        metaDataName: 'com.example.chargetracker.NOTIFICATION_ICON'),
+        metaDataName: 'io.github.coroa.chargetracker.NOTIFICATION_ICON'),
     callback: startChargeTask,
   ));
 }
