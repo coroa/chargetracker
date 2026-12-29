@@ -50,6 +50,14 @@ flutter run                  # debug on connected device
 flutter build apk --release  # release APK
 ```
 
+To preset your charger, put its values into `mise.local.toml` (ignored by git) and run `mise run build`. `mise run build-public` leaves them out. Preset values can be read from the APK, so share only the public build.
+
+```toml
+[env]
+STATION_ID = "..."
+CHARGER_SN = "..."
+```
+
 The Google sync needs a Google Cloud project with the Sheets API enabled and an Android OAuth client for the app ID and the SHA-1 of your key. No client ID goes into the code.
 
 Requires Flutter 3.x and Android SDK with a connected device or emulator.

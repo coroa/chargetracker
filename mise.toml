@@ -1,0 +1,11 @@
+[env]
+STATION_ID = ""
+CHARGER_SN = ""
+
+[tasks.build]
+description = "Build the release APK with the charger from mise.local.toml as default"
+run = "flutter build apk --release --target-platform android-arm64 --dart-define=STATION_ID=$STATION_ID --dart-define=CHARGER_SN=$CHARGER_SN"
+
+[tasks.build-public]
+description = "Build the release APK without a preset charger, for sharing"
+run = "flutter build apk --release --target-platform android-arm64"

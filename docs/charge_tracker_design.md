@@ -95,8 +95,8 @@ Stored in `shared_preferences`:
 
 | Setting key | Default value | Description |
 |---|---|---|
-| `station_id` | `` | SEMS plant/station ID |
-| `charger_sn` | `` | Charge pile serial number |
+| `station_id` | build value `STATION_ID` | SEMS plant/station ID |
+| `charger_sn` | build value `CHARGER_SN` | Charge pile serial number |
 | `product_model` | `GW22K-HCA` | Charger product model (used for stop command) |
 | `polling_interval_seconds` | `30` | Min 15 |
 | `default_unplug_minutes` | `90` | Default unplug timer |

@@ -1,5 +1,5 @@
-const kDefaultStationId = '';
-const kDefaultChargerSn = '';
+const kDefaultStationId = String.fromEnvironment('STATION_ID');
+const kDefaultChargerSn = String.fromEnvironment('CHARGER_SN');
 const kDefaultProductModel = 'GW22K-HCA';
 
 // SharedPreferences keys

@@ -4,6 +4,9 @@ build/
 
 # Android
 android/local.properties
+
+# Private build values
+mise.local.toml
 android/.gradle/
 android/app/debug.keystore
 
