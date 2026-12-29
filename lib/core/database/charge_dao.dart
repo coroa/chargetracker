@@ -36,7 +36,7 @@ class ChargeDao extends DatabaseAccessor<AppDatabase> with _$ChargeDaoMixin {
   Future<List<ChartPoint>> getChartData(ChartPeriod period) async {
     final format = period == ChartPeriod.week ? '%Y-%W' : '%Y-%m';
     final rows = await customSelect(
-      "SELECT strftime('$format', start_time / 1000, 'unixepoch') AS period, "
+      "SELECT strftime('$format', start_time, 'unixepoch', 'localtime') AS period, "
       'SUM(energy_kwh) AS total FROM charges GROUP BY period ORDER BY period',
       readsFrom: {charges},
     ).get();
